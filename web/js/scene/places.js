@@ -521,6 +521,8 @@ const GREEN = { G: '#3d8a24', g: '#5aa83a' };
 const DIRT = { d: '#8a5a2b', e: '#6e4520', f: '#a06c38' };
 const OAK_WOOD = { t: '#7a4e24', T: '#5c3a1a' };
 const FLOWERS = { 1: '#e0403a', 2: '#f5c518', 3: '#ffffff', 4: '#7a6cf0' };
+// What pokes out of the snow in winter, where flowers and ferns would be.
+const WINTER_FLORA = { s: '#ffffff', o: '#8d8f96', O: '#a8aab0' };
 const BLUE_HAZE = { a: '#7e9cc9', b: '#9fb8de', c: '#6d88b5', s: '#eef4fc' };
 const GREEN_HILLS = { a: '#5f9c48', b: '#78b55a', c: '#4e8a3a' };
 
@@ -541,13 +543,14 @@ const SEASON_HILLS = {
   spring: GREEN_HILLS,
   summer: GREEN_HILLS,
   autumn: { a: '#a8953a', b: '#c9ad4a', c: '#86702c' },
-  winter: { a: '#dfe8f4', b: '#ffffff', c: '#bccbe2' },
+  // Snow in the shade, a step bluer than the snowy trees in front of it.
+  winter: { a: '#bccbe2', b: '#d3deee', c: '#a3b6d4' },
 };
 
 // sky: 'open' (the real or a mood's sky), or 'cave', 'underworld', 'void' (no sky:
 // a backdrop instead, and night visitors). fall: what falls there unless a mood
 // says otherwise (undefined: the real weather; null: nothing). seasonal: dressed
-// for the real season.
+// for the real season; winterPlants, if given, replace its plants in winter.
 export const PLACES = [
   {
     id: 'meadow',
@@ -559,13 +562,14 @@ export const PLACES = [
     trees: [['oak', 1]],
     treeCount: 3,
     plants: ['flower', 'flower', 'tuft'],
+    winterPlants: ['snowLump', 'snowLump', 'rock'],
     floor: { top: 3 },
     palette: (season) => ({
       far: BLUE_HAZE,
       mid: SEASON_HILLS[season],
       trees: { ...OAK_WOOD, ...SEASON_LEAVES[season] },
       floor: { ...SEASON_GRASS[season], ...DIRT },
-      flora: { ...GREEN, ...FLOWERS },
+      flora: { ...GREEN, ...FLOWERS, ...WINTER_FLORA },
     }),
   },
   {
@@ -578,6 +582,7 @@ export const PLACES = [
     trees: [['oak', 2], ['birch', 2]],
     treeCount: 6,
     plants: ['fern', 'mushroom', 'tuft'],
+    winterPlants: ['snowLump', 'rock', 'snowLump'],
     floor: { top: 3 },
     palette: (season) => ({
       far: BLUE_HAZE,
@@ -590,7 +595,7 @@ export const PLACES = [
         ...(season === 'autumn' ? { y: '#f2c23d', Y: '#ffe07a', z: '#d99a1f' } : season === 'winter' ? { y: '#e8eef8', Y: '#ffffff', z: '#b9c6dd' } : { y: '#7cc24c', Y: '#a6dc6e', z: '#5a9e34' }),
       },
       floor: { ...SEASON_GRASS[season], ...DIRT },
-      flora: { ...GREEN, r: '#c8402c', u: '#9a6a40', b: '#efe3c8' },
+      flora: { ...GREEN, r: '#c8402c', u: '#9a6a40', b: '#efe3c8', ...WINTER_FLORA },
     }),
   },
   {
@@ -908,7 +913,7 @@ export function placeArt(id, { season = 'summer' } = {}) {
     mid: layer('mid', (g, r) => MID[place.mid ?? 'none'](g, r)),
     trees: layer('trees', (g, r) => forest(g, r, place.trees, place.treeCount)),
     floor: palette.floor ? { rows: floorTile(seededRandom(seedOf(place.id, 'floor')), place.floor).rows(), palette: palette.floor } : null,
-    flora: layer('flora', (g, r) => plants(g, r, place.plants)),
+    flora: layer('flora', (g, r) => plants(g, r, (season === 'winter' && place.winterPlants) || place.plants)),
     ceiling: place.ceiling ? { rows: ceiling(seededRandom(seedOf(place.id, 'ceiling')), place.ceiling).rows(), palette: palette.ceiling } : null,
     backdrop: place.backdrop ? { rows: backdrop(seededRandom(seedOf(place.id, 'backdrop')), place.backdrop).rows(), palette: palette.backdrop } : null,
   };

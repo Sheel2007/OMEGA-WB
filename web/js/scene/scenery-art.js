@@ -46,11 +46,11 @@ const HILL = [
 // a, b: leaves (or blossom); c, d: trunk.
 const TREE = [
   '..aaaaaa..',
-  '.aabaaaaa.',
+  '..abaaaa..',
   'aaaaaabaaa',
   'abaaaaaaaa',
   'aaaabaaaba',
-  '.aaaaaaaa.',
+  'aaaaaaaaaa',
   '....cc....',
   '....cd....',
   '....cc....',

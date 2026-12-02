@@ -48,6 +48,15 @@ test('a place always looks the same, and the meadow follows the season', () => {
   assert.equal(new Set(SEASONS.map(leaves)).size, 4, 'different leaves every season');
 });
 
+test('no flowers or ferns poke out of the snow in winter', () => {
+  for (const place of PLACES.filter((p) => p.seasonal)) {
+    const flora = placeArt(place.id, { season: 'winter' }).flora.rows.join('');
+    assert.doesNotMatch(flora, /[1234Ggrub]/, `${place.id} in winter`);
+    assert.match(flora, /s/, `${place.id} has snow lumps`);
+    assert.match(placeArt(place.id, { season: 'summer' }).flora.rows.join(''), /[Gg]/, `${place.id} is green in summer`);
+  }
+});
+
 test('the custom properties come out for every place, by day and by night', () => {
   for (const place of PLACES) {
     const day = placeVars(place.id);

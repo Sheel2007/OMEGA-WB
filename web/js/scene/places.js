@@ -184,17 +184,34 @@ const MID = {
 
 // Trees and other tall things -------------------------------------------------
 
-// A rounded clump of leaves: lit from the top left, shaded bottom right.
+// Leaves come in square blocks, like everything else in the Blocks world.
+export const LEAF_BLOCK = 3;
+
+// A clump of leaves built from whole blocks: a blocky oval (a few blocks round
+// its edge left off), each block speckled, lit from the top left and shaded
+// bottom right. rx and ry are in art pixels, like the rest of the tools.
 function canopy(g, cx, cy, rx, ry, random, [leaf, light, dark] = ['l', 'L', 'k']) {
-  for (let dy = -ry; dy <= ry; dy++) {
-    for (let dx = -rx; dx <= rx; dx++) {
-      const d = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
-      if (d > 1 + (random() - 0.5) * 0.3) continue;
-      let ch = leaf;
-      if (dy < -ry / 3 && dx < rx / 3 && random() < 0.55) ch = light;
-      else if ((dy > ry / 3 || dx > rx / 2) && random() < 0.5) ch = dark;
-      else if (random() < 0.07) ch = light;
-      g.set(cx + dx, cy + dy, ch);
+  const b = LEAF_BLOCK;
+  const bx = Math.max(1, Math.round(rx / b));
+  const by = Math.max(1, Math.round(ry / b));
+  // Block centres sit on cx, cy; a block covers its centre and one pixel each side.
+  const left = cx - Math.floor(b / 2);
+  const top = cy - Math.floor(b / 2);
+  for (let j = -by; j <= by; j++) {
+    for (let i = -bx; i <= bx; i++) {
+      const d = (i * i) / ((bx + 0.5) * (bx + 0.5)) + (j * j) / ((by + 0.5) * (by + 0.5));
+      if (d > 1 || (d > 0.6 && random() < 0.25)) continue;
+      const lit = j < 0 && i <= 0;
+      const shaded = j > 0 || i > bx / 2;
+      for (let y = 0; y < b; y++) {
+        for (let x = 0; x < b; x++) {
+          const roll = random();
+          let ch = leaf;
+          if (roll < (lit ? 0.4 : 0.1)) ch = light;
+          else if (roll > (shaded ? 0.6 : 0.88)) ch = dark;
+          g.set(left + i * b + x, top + j * b + y, ch);
+        }
+      }
     }
   }
 }
@@ -208,7 +225,7 @@ function trunk(g, x, height, wide = 2, [wood, bark] = ['t', 'T']) {
 const TREES = {
   oak(g, x, r) {
     const h = 8 + Math.floor(r() * 5);
-    trunk(g, x, h);
+    trunk(g, x, h, 3);
     canopy(g, x + 1, g.h - h - 3, 6 + Math.floor(r() * 3), 5 + Math.floor(r() * 2), r);
   },
   birch(g, x, r) {
@@ -223,7 +240,8 @@ const TREES = {
     const top = g.h - h;
     for (let y = top; y < g.h - 4; y++) {
       const tier = (y - top) % 6;
-      const width = Math.round(((y - top) / (h - 4)) * 7) + tier;
+      // Wider in whole leaf blocks, tier by tier, so it steps out like stacked blocks.
+      const width = LEAF_BLOCK * Math.round((Math.round(((y - top) / (h - 4)) * 7) + tier) / LEAF_BLOCK);
       for (let dx = -width; dx <= width + 1; dx++) {
         let ch = dx > width / 2 ? 'G' : 'g';
         if (snow && tier === 0) ch = 's';
@@ -287,7 +305,7 @@ const TREES = {
   },
   swampOak(g, x, r) {
     const h = 9 + Math.floor(r() * 4);
-    trunk(g, x, h);
+    trunk(g, x, h, 3);
     canopy(g, x + 1, g.h - h - 3, 8, 4, r);
     for (let i = 0; i < 7; i++) {
       const vx = x + 1 - 7 + Math.floor(r() * 15);
@@ -368,13 +386,18 @@ function forest(g, random, kinds, count) {
 
 // Ground and plants -------------------------------------------------------------
 
-// One 16 x 16 block of ground: a top layer (a, b, c) over what's below (d, e, f).
+// How far the top layer hangs down the side of a block, past its solid rows:
+// mostly not at all, sometimes a pixel or two, now and then a long drip.
+const DRIPS = [0, 0, 0, 1, 1, 2, 3];
+
+// One 16 x 16 block of ground: a top layer (a, b, c) over what's below (d, e, f),
+// hanging down into it in drips like the side of a grass block.
 function floorTile(random, { top = 3, solid = false }) {
   const g = new Grid(16, 16);
+  const depths = Array.from({ length: 16 }, () => top + DRIPS[Math.floor(random() * DRIPS.length)]);
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {
-      const depth = top + (random() < 0.35 ? 1 : 0);
-      const inTop = solid || y < depth;
+      const inTop = solid || y < depths[x];
       const roll = random();
       const ch = inTop ? (roll < 0.15 ? 'b' : roll < 0.3 ? 'c' : 'a') : roll < 0.12 ? 'e' : roll < 0.22 ? 'f' : 'd';
       g.set(x, y, ch);
@@ -521,6 +544,8 @@ const GREEN = { G: '#3d8a24', g: '#5aa83a' };
 const DIRT = { d: '#8a5a2b', e: '#6e4520', f: '#a06c38' };
 const OAK_WOOD = { t: '#7a4e24', T: '#5c3a1a' };
 const FLOWERS = { 1: '#e0403a', 2: '#f5c518', 3: '#ffffff', 4: '#7a6cf0' };
+// What pokes out of the snow in winter, where flowers and ferns would be.
+const WINTER_FLORA = { s: '#ffffff', o: '#8d8f96', O: '#a8aab0' };
 const BLUE_HAZE = { a: '#7e9cc9', b: '#9fb8de', c: '#6d88b5', s: '#eef4fc' };
 const GREEN_HILLS = { a: '#5f9c48', b: '#78b55a', c: '#4e8a3a' };
 
@@ -541,13 +566,14 @@ const SEASON_HILLS = {
   spring: GREEN_HILLS,
   summer: GREEN_HILLS,
   autumn: { a: '#a8953a', b: '#c9ad4a', c: '#86702c' },
-  winter: { a: '#dfe8f4', b: '#ffffff', c: '#bccbe2' },
+  // Snow in the shade, a step bluer than the snowy trees in front of it.
+  winter: { a: '#bccbe2', b: '#d3deee', c: '#a3b6d4' },
 };
 
 // sky: 'open' (the real or a mood's sky), or 'cave', 'underworld', 'void' (no sky:
 // a backdrop instead, and night visitors). fall: what falls there unless a mood
 // says otherwise (undefined: the real weather; null: nothing). seasonal: dressed
-// for the real season.
+// for the real season; winterPlants, if given, replace its plants in winter.
 export const PLACES = [
   {
     id: 'meadow',
@@ -559,13 +585,14 @@ export const PLACES = [
     trees: [['oak', 1]],
     treeCount: 3,
     plants: ['flower', 'flower', 'tuft'],
+    winterPlants: ['snowLump', 'snowLump', 'rock'],
     floor: { top: 3 },
     palette: (season) => ({
       far: BLUE_HAZE,
       mid: SEASON_HILLS[season],
       trees: { ...OAK_WOOD, ...SEASON_LEAVES[season] },
       floor: { ...SEASON_GRASS[season], ...DIRT },
-      flora: { ...GREEN, ...FLOWERS },
+      flora: { ...GREEN, ...FLOWERS, ...WINTER_FLORA },
     }),
   },
   {
@@ -578,6 +605,7 @@ export const PLACES = [
     trees: [['oak', 2], ['birch', 2]],
     treeCount: 6,
     plants: ['fern', 'mushroom', 'tuft'],
+    winterPlants: ['snowLump', 'rock', 'snowLump'],
     floor: { top: 3 },
     palette: (season) => ({
       far: BLUE_HAZE,
@@ -590,7 +618,7 @@ export const PLACES = [
         ...(season === 'autumn' ? { y: '#f2c23d', Y: '#ffe07a', z: '#d99a1f' } : season === 'winter' ? { y: '#e8eef8', Y: '#ffffff', z: '#b9c6dd' } : { y: '#7cc24c', Y: '#a6dc6e', z: '#5a9e34' }),
       },
       floor: { ...SEASON_GRASS[season], ...DIRT },
-      flora: { ...GREEN, r: '#c8402c', u: '#9a6a40', b: '#efe3c8' },
+      flora: { ...GREEN, r: '#c8402c', u: '#9a6a40', b: '#efe3c8', ...WINTER_FLORA },
     }),
   },
   {
@@ -908,7 +936,7 @@ export function placeArt(id, { season = 'summer' } = {}) {
     mid: layer('mid', (g, r) => MID[place.mid ?? 'none'](g, r)),
     trees: layer('trees', (g, r) => forest(g, r, place.trees, place.treeCount)),
     floor: palette.floor ? { rows: floorTile(seededRandom(seedOf(place.id, 'floor')), place.floor).rows(), palette: palette.floor } : null,
-    flora: layer('flora', (g, r) => plants(g, r, place.plants)),
+    flora: layer('flora', (g, r) => plants(g, r, (season === 'winter' && place.winterPlants) || place.plants)),
     ceiling: place.ceiling ? { rows: ceiling(seededRandom(seedOf(place.id, 'ceiling')), place.ceiling).rows(), palette: palette.ceiling } : null,
     backdrop: place.backdrop ? { rows: backdrop(seededRandom(seedOf(place.id, 'backdrop')), place.backdrop).rows(), palette: palette.backdrop } : null,
   };

@@ -31,7 +31,7 @@
    mountains or dunes, nearer hills or sea, trees, ground and plants, plus a
    ceiling of rock in caves and the underworld. All still pictures. */
 :root.is-immersive {
-  --px: 0.5rem;
+  --px: 0.8rem;
 }
 
 :root.is-immersive .sky__scenery {
@@ -317,7 +317,7 @@
 @media (max-width: 900px), (max-height: 560px) {
   /* A phone is narrow: not quite so close. */
   :root.is-immersive {
-    --px: 0.35rem;
+    --px: 0.55rem;
   }
 
   .zen__panel {

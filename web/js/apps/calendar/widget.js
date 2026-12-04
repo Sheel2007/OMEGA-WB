@@ -8,7 +8,7 @@
 // short agenda's rows take the height between them (`fill` in fitRows).
 import { animateLayout, appIcon, el, fitRows, icons, reconcile } from '../../ui.js';
 import { dayKey, daysBadge, formatTime, mergeEvents, msUntilMidnight, nextLabel } from './agenda.js';
-import { HEROES, bigNumber, dateLabel, heroCount, heroesAcross, spoken, widgetRows } from './countdowns.js';
+import { HEROES, bigNumber, dateLabel, heroCount, heroesAcross, markCountdowns, spoken, widgetRows } from './countdowns.js';
 import * as meta from './meta.js';
 
 // fitRows() hides whichever of these don't fit the widget's height.
@@ -61,6 +61,11 @@ export function createWidget({ services, openApp }) {
   let firstRender = true;
   let midnight = null;
   let renderedSize = null;
+  // How the theme lays this size of card out: 'split' stands the big number beside
+  // the agenda, in a grid of its own (apple.css at medium); anything else stacks
+  // them, the big numbers over the rows.
+  const layout = () => getComputedStyle(node).getPropertyValue('--agenda-layout').trim() || 'stacked';
+
   // How much taller than itself a short agenda's rows may stretch before the big
   // numbers above take the rest of the card. Two reads as a roomy list, not a hole.
   const STRETCH = 2;
@@ -72,10 +77,19 @@ export function createWidget({ services, openApp }) {
   // and the countdowns block (flex-grow) takes the rest. Setting the same share twice
   // changes no box, so the ResizeObserver this wakes settles at once.
   function settle() {
+    // A card that stands the big number beside the agenda (Glass at medium) gives
+    // each of them a column of the card's full height, so there's no share to work
+    // out: the grid sizes both, and the rows fill their column.
+    if (layout() === 'split') {
+      list.style.removeProperty('flex-grow');
+      list.style.removeProperty('flex-shrink');
+      list.style.removeProperty('flex-basis');
+      return;
+    }
     if (list.hidden) {
       list.style.removeProperty('flex-grow');
       list.style.removeProperty('flex-basis');
-      return false;
+      return;
     }
     for (const row of list.children) row.hidden = false;
     countdowns.style.flexGrow = '0';
@@ -89,22 +103,17 @@ export function createWidget({ services, openApp }) {
     const rows = list.offsetHeight;
     countdowns.style.removeProperty('flex-grow');
     list.style.flexShrink = '1';
-    // A list the theme runs several rows to a line (Glass at medium) shares its
-    // height between those lines itself, so it only wants the whole of the room.
-    const wraps = getComputedStyle(list).flexWrap === 'wrap';
     // With no big numbers above it (medium), the agenda is all the card has: it takes
     // the whole of the room rather than leaving a hole nothing can grow into.
-    const want = (wraps || countdowns.hidden) ? room : Math.min(room, rows * STRETCH);
+    const want = countdowns.hidden ? room : Math.min(room, rows * STRETCH);
     list.style.flexBasis = `${Math.max(0, Math.round(want))}px`;
-    return wraps;
   }
 
   const fit = () => {
     // The rows are hidden on what they measure unstretched, so clear it before both.
     list.style.removeProperty('--row-fill');
-    // A list of wrapped lines fills itself; one row to a line needs the share.
-    const wraps = settle();
-    fitRows(list, more, total, (hidden) => `${hidden} more coming up`, { columns: true, fill: !wraps });
+    settle();
+    fitRows(list, more, total, (hidden) => `${hidden} more coming up`, { columns: true, fill: true });
   };
 
   function createHero() {
@@ -178,16 +187,23 @@ export function createWidget({ services, openApp }) {
     renderedSize = size;
     const events = mergeEvents({ events: ours, feed: sources.events });
     const theirs = countdown.getState().countdowns;
+    const split = layout() === 'split';
+    const plan = split ? 'split' : size;
     const shown = widgetRows({
       events,
       countdowns: theirs,
       today,
-      heroCount: heroCount({ size, events, countdowns: theirs, today }),
+      heroCount: heroCount({ size: plan, events, countdowns: theirs, today }),
       limit: WIDGET_MAX_ITEMS,
     });
-    const across = heroesAcross(shown.heroes.length, (HEROES[size] ?? HEROES.small).across);
+    // The big numbers stand one to a line down their column, but go side by side
+    // when there's no agenda beside them and the whole card is theirs.
+    const lines = split && !shown.rows.length ? 2 : (HEROES[plan] ?? HEROES.small).across;
+    const across = heroesAcross(shown.heroes.length, lines);
     total = shown.total;
-    summary.textContent = nextLabel(events, today);
+    // The line under the title counts what the widget shows, countdowns included:
+    // a card full of big numbers saying "Nothing coming up" reads as a bug.
+    summary.textContent = nextLabel(markCountdowns(events, theirs, today), today);
     const apply = () => {
       heroes.style.setProperty('--heroes-across', String(across));
       let placed = 0;

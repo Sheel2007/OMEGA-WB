@@ -154,6 +154,10 @@ export const HEROES = {
   small: { across: 1, rows: 1 },
   medium: { across: 0, rows: 0 },
   large: { across: 3, rows: 2 },
+  // A card wide enough to stand the big number beside the agenda rather than over
+  // it (Glass at medium): one down the left, two when the agenda has nothing to
+  // put beside them.
+  split: { across: 1, rows: 2 },
 };
 
 // How many stand on each line, so a second line is never one lonely number beside

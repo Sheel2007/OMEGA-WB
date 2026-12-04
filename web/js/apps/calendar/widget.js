@@ -1,19 +1,18 @@
 // Calendar: the home-screen widget, showing what's coming up. The days the house is
 // counting down to (services.countdown) sit above the agenda in big numbers at small
-// (the next one) and large (three across); a countdown shown up there never shows
+// (the next one) and large (three across, and a second row of them when the agenda is
+// too short to fill the card on its own); a countdown shown up there never shows
 // again as a row. Medium is one list in date order instead: the countdowns are rows
-// in it, and the next one is a big row with its number.
+// in it, and the next one is a big row with its number. Whatever it has, the widget
+// fills its card: the big numbers take the height the agenda doesn't need, and a
+// short agenda's rows take the height between them (`fill` in fitRows).
 import { animateLayout, appIcon, el, fitRows, icons, reconcile } from '../../ui.js';
 import { dayKey, daysBadge, formatTime, mergeEvents, msUntilMidnight, nextLabel } from './agenda.js';
-import { bigNumber, dateLabel, spoken, widgetRows } from './countdowns.js';
+import { HEROES, bigNumber, dateLabel, heroCount, heroesAcross, spoken, widgetRows } from './countdowns.js';
 import * as meta from './meta.js';
 
 // fitRows() hides whichever of these don't fit the widget's height.
 const WIDGET_MAX_ITEMS = 8;
-// The countdowns shown above the agenda: the next at small, none at medium (they're
-// in the list), three across at large.
-const HERO_COUNT = { small: 1, medium: 0, large: 3 };
-const heroCountFor = (size) => HERO_COUNT[size] ?? 1;
 
 export function createWidget({ services, openApp }) {
   const { calendar, countdown } = services;
@@ -62,7 +61,54 @@ export function createWidget({ services, openApp }) {
   let firstRender = true;
   let midnight = null;
   let renderedSize = null;
-  const fit = () => fitRows(list, more, total, (hidden) => `${hidden} more coming up`, { columns: true });
+  // How much taller than itself a short agenda's rows may stretch before the big
+  // numbers above take the rest of the card. Two reads as a roomy list, not a hole.
+  const STRETCH = 2;
+
+  // The card is always full, whatever is on the calendar: the agenda gets the height
+  // its rows can use and the big numbers above it get everything left over. What the
+  // rows can use is measured, so it has to be measured with nothing grown: both
+  // blocks are pinned to their own height first, then the agenda is given its share
+  // and the countdowns block (flex-grow) takes the rest. Setting the same share twice
+  // changes no box, so the ResizeObserver this wakes settles at once.
+  function settle() {
+    if (list.hidden) {
+      list.style.removeProperty('flex-grow');
+      list.style.removeProperty('flex-basis');
+      return;
+    }
+    for (const row of list.children) row.hidden = false;
+    countdowns.style.flexGrow = '0';
+    list.style.flexGrow = '0';
+    list.style.flexShrink = '0';
+    list.style.flexBasis = 'auto';
+    const card = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    const floor = card.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
+    const room = floor - list.getBoundingClientRect().top - (more.hidden ? 0 : more.offsetHeight);
+    // Glass sets the agenda in two columns at medium (apple.css). One column is
+    // better when the rows fit in it: they fill the card's height between them
+    // instead of leaving the second column half as long as the first.
+    list.style.setProperty('--list-columns', '1');
+    let rows = list.offsetHeight;
+    if (rows > room) {
+      list.style.setProperty('--list-columns', '2');
+      rows = list.offsetHeight;
+    }
+    countdowns.style.removeProperty('flex-grow');
+    list.style.flexShrink = '1';
+    // With no big numbers above it (medium), the agenda is all the card has: it takes
+    // the whole of the room rather than leaving a hole nothing can grow into.
+    const want = countdowns.hidden ? room : Math.min(room, rows * STRETCH);
+    list.style.flexBasis = `${Math.max(0, Math.round(want))}px`;
+  }
+
+  const fit = () => {
+    // The rows are hidden on what they measure unstretched, so clear it before both.
+    list.style.removeProperty('--row-fill');
+    settle();
+    fitRows(list, more, total, (hidden) => `${hidden} more coming up`, { columns: true, fill: true });
+  };
 
   function createHero() {
     const hero = el('li', { class: 'calendar-widget__hero' });
@@ -80,8 +126,13 @@ export function createWidget({ services, openApp }) {
     return hero;
   }
 
-  function updateHero(hero, item, today) {
+  // `across` is how many big numbers stand on a line: the first on each line carries
+  // no divider, and a line after the first carries one above it.
+  function updateHero(hero, item, today, index, across) {
     const [number, unit, title, date] = hero.children;
+    hero.classList.toggle('calendar-widget__hero--lead', index % across === 0);
+    hero.classList.toggle('calendar-widget__hero--trail', index % across === across - 1);
+    hero.classList.toggle('calendar-widget__hero--wrapped', index >= across);
     const big = bigNumber(item.days);
     number.textContent = big.number;
     unit.firstChild.textContent = big.unit;
@@ -129,17 +180,24 @@ export function createWidget({ services, openApp }) {
     const size = node.dataset.size ?? 'small';
     renderedSize = size;
     const events = mergeEvents({ events: ours, feed: sources.events });
+    const theirs = countdown.getState().countdowns;
     const shown = widgetRows({
       events,
-      countdowns: countdown.getState().countdowns,
+      countdowns: theirs,
       today,
-      heroCount: heroCountFor(size),
+      heroCount: heroCount({ size, events, countdowns: theirs, today }),
       limit: WIDGET_MAX_ITEMS,
     });
+    const across = heroesAcross(shown.heroes.length, (HEROES[size] ?? HEROES.small).across);
     total = shown.total;
     summary.textContent = nextLabel(events, today);
     const apply = () => {
-      reconcile(heroes, shown.heroes, (item) => item.id, createHero, (hero, item) => updateHero(hero, item, today));
+      heroes.style.setProperty('--heroes-across', String(across));
+      let placed = 0;
+      reconcile(heroes, shown.heroes, (item) => item.id, createHero, (hero, item) => {
+        updateHero(hero, item, today, placed, across);
+        placed += 1;
+      });
       countdowns.hidden = shown.heroes.length === 0;
       // With no heroes (medium), the soonest countdown in the list is the big row.
       const next = shown.heroes.length ? null : shown.rows.find((event) => event.countdown);

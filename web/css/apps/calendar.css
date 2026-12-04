@@ -666,7 +666,8 @@
 
 .calendar-widget__list {
   position: relative;
-  flex: 1;
+  /* widget.js sizes this to what its rows can use (its `settle`). */
+  flex: 1 1 0%;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -682,8 +683,11 @@
   /* Wide enough for "31 days" in the badge. */
   grid-template-columns: 5.4rem minmax(0, 1fr) auto;
   align-items: baseline;
+  /* A short list's rows take the height between them (--row-fill, set by fitRows),
+     with what each row says sitting in the middle of whatever it gets. */
+  align-content: center;
   column-gap: 0.6rem;
-  min-height: 2.5rem;
+  min-height: max(2.5rem, var(--row-fill, 0px));
   padding: 0.2rem 0 0.2rem 0.7rem;
   border-left: 0.3rem solid var(--event);
   border-radius: 0.2rem;
@@ -755,22 +759,42 @@
   --countdown-accent: var(--accent-text);
 }
 
+/* The big numbers take the height the agenda doesn't need (widget.js measures what
+   its rows can use and sizes the list to it), and never give any of their own up:
+   the rows below are what fitRows hides. */
 .calendar-widget__countdowns {
-  flex: none;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
   margin: 0.1rem 0 0.6rem;
   padding-bottom: 0.6rem;
   border-bottom: 1px solid var(--hairline);
 }
 
+/* Nothing under the big numbers: no line to draw under them, and the whole of the
+   card's height is theirs. */
+.calendar-widget:has(.calendar-widget__list[hidden]) .calendar-widget__countdowns {
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+/* Lines of --heroes-across big numbers (widget.js works out how many stand on a
+   line), sharing the block's height between them. */
 .calendar-widget__heroes {
+  flex: 1;
   display: flex;
+  flex-wrap: wrap;
+  align-content: stretch;
+  row-gap: 0.9rem;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .calendar-widget__hero {
-  flex: 1 1 0;
+  /* The hair off the share stops three thirds from wrapping to three lines. */
+  flex: 1 1 calc(100% / var(--heroes-across, 1) - 0.1px);
   min-width: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -781,11 +805,6 @@
   align-items: center;
   align-content: center;
   column-gap: 1rem;
-}
-
-/* Small and medium show one big; large shows all three. */
-.calendar-widget__hero:nth-child(n + 2) {
-  display: none;
 }
 
 .calendar-widget__hero-number {
@@ -912,6 +931,10 @@
   padding-bottom: 0.9rem;
 }
 
+.widget--large .calendar-widget__heroes {
+  --heroes-across: 3;
+}
+
 .widget--large .calendar-widget__hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -920,18 +943,26 @@
     "unit"
     "title"
     "date";
-  align-content: start;
+  /* Centred, so a line of them standing in a card taller than they need keeps the
+     air above and below it even. */
+  align-content: center;
   padding: 0 1.1rem;
   border-left: 1px solid var(--hairline);
 }
 
-.widget--large .calendar-widget__hero:first-child {
+.widget--large .calendar-widget__hero--lead {
   padding-left: 0;
   border-left: 0;
 }
 
-.widget--large .calendar-widget__hero:last-child {
+.widget--large .calendar-widget__hero--trail {
   padding-right: 0;
+}
+
+/* A second line of big numbers sits under a hairline of its own. */
+.widget--large .calendar-widget__hero--wrapped {
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--hairline);
 }
 
 .widget--large .calendar-widget__hero-number {

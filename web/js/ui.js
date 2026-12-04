@@ -142,8 +142,54 @@ export const MAX_ROWS = 100;
 
 // Shows as many of a list's rows as fit its height. The rest are hidden and
 // counted in `more` (which takes up space itself, so measure again with it showing).
-export function fitRows(list, more, total, describe, { columns = false } = {}) {
+// A list with only a few rows leaves its card half empty, so `fill` has the rows it
+// does have take the height between them: each grows to an even share of the list.
+// How tall they may grow is the height of the list itself, which is the caller's to
+// set (the Calendar widget gives its agenda what its rows can use and the big numbers
+// above the rest). Rows read the share as `--row-fill`, under their own min-height.
+//
+// The share is worked out, not tried: a row already taller than it (a big first row)
+// doesn't shrink to make room, and a list set in CSS columns (the Glass Calendar at
+// medium) spills sideways into a column of its own rather than overflowing downwards,
+// so there is nothing to measure a share that's too big by. Rows stack in lanes (one
+// lane, unless `columns`), and what the tallest lane has spare is divided between the
+// rows of it that are shorter than the share: with heights h sorted up, the share x
+// over the k shortest solves k·x − Σh = spare.
+function spread(list, shown, columns) {
+  list.style.removeProperty('--row-fill');
+  const rows = [...list.children].slice(0, shown);
+  const room = list.clientHeight;
+  if (!rows.length || room < 1) return;
+  const lanes = new Map();
+  for (const row of rows) {
+    const key = columns ? row.offsetLeft : 0;
+    const lane = lanes.get(key) ?? { heights: [], used: 0 };
+    lane.heights.push(row.offsetHeight);
+    lane.used = Math.max(lane.used, row.offsetTop + row.offsetHeight);
+    lanes.set(key, lane);
+  }
+  const fullest = [...lanes.values()].reduce((most, lane) => (lane.used > most.used ? lane : most));
+  const spare = room - fullest.used;
+  if (spare < 1) return;
+  const heights = [...fullest.heights].sort((a, b) => a - b);
+  let share = 0;
+  let below = 0;
+  for (let k = 1; k <= heights.length; k++) {
+    below += heights[k - 1];
+    const even = (spare + below) / k;
+    // The k shortest rows grow to `even` only while the next one up is taller.
+    if (k === heights.length || even <= heights[k]) {
+      share = even;
+      break;
+    }
+  }
+  if (share > heights[0]) list.style.setProperty('--row-fill', `${Math.floor(share)}px`);
+}
+
+export function fitRows(list, more, total, describe, { columns = false, fill = false } = {}) {
   const rows = [...list.children];
+  // Rows are hidden on what they measure at their own height, never a filled one.
+  if (fill) list.style.removeProperty('--row-fill');
   const place = () => {
     rows.forEach((row) => (row.hidden = false));
     const limit = list.clientHeight;
@@ -166,6 +212,7 @@ export function fitRows(list, more, total, describe, { columns = false } = {}) {
     shown = place();
     more.textContent = describe(total - shown);
   }
+  if (fill) spread(list, shown, columns);
 }
 
 export function flash(node) {

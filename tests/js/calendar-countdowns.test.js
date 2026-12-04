@@ -8,6 +8,8 @@ import {
   dateLabel,
   daysLeft,
   finished,
+  heroCount,
+  heroesAcross,
   leftLabel,
   markCountdowns,
   nextLabel,
@@ -159,4 +161,42 @@ test('with no heroes (the medium widget) every countdown is a row, in date order
   assert.deepEqual(result.rows.map((r) => [r.title, r.countdown?.left ?? null]), [
     ['Secret Santa', null], ['UMD finals', 23], ['Winter break', 31], ['Noah’s Birthday', null], ['Next semester', 67],
   ]);
+});
+
+test('big numbers share their lines evenly, never one beside two gaps', () => {
+  assert.equal(heroesAcross(1, 3), 1);
+  assert.equal(heroesAcross(2, 3), 2);
+  assert.equal(heroesAcross(3, 3), 3);
+  assert.equal(heroesAcross(4, 3), 2);
+  assert.equal(heroesAcross(5, 3), 3);
+  assert.equal(heroesAcross(6, 3), 3);
+  assert.equal(heroesAcross(0, 3), 1);
+});
+
+test('a second line of big numbers comes up only when the agenda is a stub', () => {
+  const five = [finals, winter, spring, { id: 'f', title: 'Sheel’s Birthday', date: '2027-04-22' }, { id: 'g', title: 'Move out', date: '2027-05-20' }];
+  // Nothing on the calendar: all five stand big instead of three big and two thin rows.
+  assert.equal(heroCount({ size: 'large', events: [], countdowns: five, today: TODAY }), 5);
+  const empty = widgetRows({ events: [], countdowns: five, today: TODAY, heroCount: 5, limit: 8 });
+  assert.deepEqual(empty.rows, []);
+  // A calendar with enough of its own to fill the card keeps the agenda's three.
+  const busy = mergeEvents({ events: [
+    { id: '1', title: 'Rent due', date: '2026-11-21' },
+    { id: '2', title: 'Secret Santa', date: '2026-11-30', time: '20:00' },
+    { id: '3', title: 'Haircut', date: '2026-12-01', time: '10:00' },
+    { id: '4', title: 'Dentist', date: '2026-12-02', time: '09:00' },
+  ] });
+  assert.equal(heroCount({ size: 'large', events: busy, countdowns: five, today: TODAY }), 3);
+});
+
+test('each size takes the big numbers it has room for, and never more than it has', () => {
+  const three = [finals, winter, spring];
+  assert.equal(heroCount({ size: 'small', events: [], countdowns: three, today: TODAY }), 1);
+  assert.equal(heroCount({ size: 'medium', events: [], countdowns: three, today: TODAY }), 0);
+  assert.equal(heroCount({ size: 'mini', events: [], countdowns: three, today: TODAY }), 0);
+  assert.equal(heroCount({ size: 'large', events: [], countdowns: three, today: TODAY }), 3);
+  assert.equal(heroCount({ size: 'large', events: [], countdowns: [finals], today: TODAY }), 1);
+  assert.equal(heroCount({ size: 'large', events: [], countdowns: [], today: TODAY }), 0);
+  // Countdowns that have been don't count towards a line.
+  assert.equal(heroCount({ size: 'small', events: [], countdowns: [party], today: TODAY }), 0);
 });

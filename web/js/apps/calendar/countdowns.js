@@ -145,6 +145,40 @@ export function markCountdowns(events, countdowns, today) {
   return marked.sort(byDay);
 }
 
+// The big countdowns above the agenda: how many stand across the widget at each
+// size, and the most rows of them worth having. Medium has none (its countdowns are
+// rows in its one list); large runs to a second row when the agenda is too short to
+// use the card's height on its own.
+export const HEROES = {
+  mini: { across: 0, rows: 0 },
+  small: { across: 1, rows: 1 },
+  medium: { across: 0, rows: 0 },
+  large: { across: 3, rows: 2 },
+};
+
+// How many stand on each line, so a second line is never one lonely number beside
+// two gaps: four go two and two, five go three and two.
+export function heroesAcross(count, across) {
+  if (count < 1 || across < 1) return 1;
+  const lines = Math.ceil(count / across);
+  return Math.ceil(count / lines);
+}
+
+// How many countdowns go big above the agenda. More of them come up out of the list
+// when the agenda hasn't the rows to fill the card itself, so a widget with five
+// countdowns and nothing on the calendar stands all five big rather than three big
+// and two thin rows. A stub of an agenda (`across` rows or fewer, all of them
+// countdowns waiting their turn) is what counts as too short.
+export function heroCount({ size, events, countdowns, today }) {
+  const { across, rows } = HEROES[size] ?? HEROES.small;
+  if (!across) return 0;
+  const coming = upcoming(countdowns, today).length;
+  if (coming <= across || rows < 2) return Math.min(coming, across);
+  const most = across * rows;
+  const under = widgetRows({ events, countdowns, today, heroCount: across, limit: most }).rows.length;
+  return under > across ? across : Math.min(coming, most);
+}
+
 // What the Calendar widget shows: the first `heroCount` countdowns big, and the
 // agenda under them with the rest worked in. A hero never shows again as a row, and
 // neither does the event it stands for.

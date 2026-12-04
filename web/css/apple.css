@@ -230,10 +230,12 @@
   --countdown-accent: var(--accent-countdown);
 }
 
-/* Medium is wide on Glass (2 × 1): its one list runs in two columns. */
+/* Medium is wide on Glass (2 × 1): its one list runs in two columns, and in one
+   when the rows fit in one and can fill the card's height between them instead
+   (--list-columns, set by the Calendar widget's `settle`). */
 :root[data-theme="apple"] .widget--medium .calendar-widget__list {
   display: block;
-  column-count: 2;
+  column-count: var(--list-columns, 2);
   column-gap: 2.2rem;
 }
 

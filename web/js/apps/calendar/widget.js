@@ -75,7 +75,7 @@ export function createWidget({ services, openApp }) {
     if (list.hidden) {
       list.style.removeProperty('flex-grow');
       list.style.removeProperty('flex-basis');
-      return;
+      return false;
     }
     for (const row of list.children) row.hidden = false;
     countdowns.style.flexGrow = '0';
@@ -86,28 +86,25 @@ export function createWidget({ services, openApp }) {
     const style = getComputedStyle(node);
     const floor = card.bottom - parseFloat(style.paddingBottom) - parseFloat(style.borderBottomWidth);
     const room = floor - list.getBoundingClientRect().top - (more.hidden ? 0 : more.offsetHeight);
-    // Glass sets the agenda in two columns at medium (apple.css). One column is
-    // better when the rows fit in it: they fill the card's height between them
-    // instead of leaving the second column half as long as the first.
-    list.style.setProperty('--list-columns', '1');
-    let rows = list.offsetHeight;
-    if (rows > room) {
-      list.style.setProperty('--list-columns', '2');
-      rows = list.offsetHeight;
-    }
+    const rows = list.offsetHeight;
     countdowns.style.removeProperty('flex-grow');
     list.style.flexShrink = '1';
+    // A list the theme runs several rows to a line (Glass at medium) shares its
+    // height between those lines itself, so it only wants the whole of the room.
+    const wraps = getComputedStyle(list).flexWrap === 'wrap';
     // With no big numbers above it (medium), the agenda is all the card has: it takes
     // the whole of the room rather than leaving a hole nothing can grow into.
-    const want = countdowns.hidden ? room : Math.min(room, rows * STRETCH);
+    const want = (wraps || countdowns.hidden) ? room : Math.min(room, rows * STRETCH);
     list.style.flexBasis = `${Math.max(0, Math.round(want))}px`;
+    return wraps;
   }
 
   const fit = () => {
     // The rows are hidden on what they measure unstretched, so clear it before both.
     list.style.removeProperty('--row-fill');
-    settle();
-    fitRows(list, more, total, (hidden) => `${hidden} more coming up`, { columns: true, fill: true });
+    // A list of wrapped lines fills itself; one row to a line needs the share.
+    const wraps = settle();
+    fitRows(list, more, total, (hidden) => `${hidden} more coming up`, { columns: true, fill: !wraps });
   };
 
   function createHero() {

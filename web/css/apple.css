@@ -230,18 +230,24 @@
   --countdown-accent: var(--accent-countdown);
 }
 
-/* Medium is wide on Glass (2 × 1): its one list runs in two columns, and in one
-   when the rows fit in one and can fill the card's height between them instead
-   (--list-columns, set by the Calendar widget's `settle`). */
+/* Medium is wide on Glass (2 × 1): its one list runs two rows to a line, in date
+   order along each. The lines share the whole height between them (the rows stand
+   in whatever their line gets), so the card fills however many rows there are, and
+   a row left on its own at the end takes the width to itself. The next countdown's
+   big row has a line of its own across the top. */
 :root[data-theme="apple"] .widget--medium .calendar-widget__list {
-  display: block;
-  column-count: var(--list-columns, 2);
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-content: stretch;
   column-gap: 2.2rem;
 }
 
 :root[data-theme="apple"] .widget--medium .calendar-widget__item {
-  break-inside: avoid;
-  margin-bottom: 0.15rem;
+  flex: 1 1 calc((100% - 2.2rem) / 2);
+}
+
+:root[data-theme="apple"] .widget--medium .calendar-widget__item--next {
+  flex-basis: 100%;
 }
 
 :root[data-theme="apple"] .widget--small .calendar-widget__hero-number {

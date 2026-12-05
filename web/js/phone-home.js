@@ -48,9 +48,12 @@ export function createPhoneHome({ apps, openApp, services }) {
       el('span', { class: 'app-grid__name', text: app.name }),
       subtitle,
     );
-    grid.append(el('li', { class: 'app-grid__item' }, button));
+    const item = el('li', { class: 'app-grid__item' }, button);
+    grid.append(item);
 
     stops.push(watchSubtitle(app, services, (text) => (subtitle.textContent = text)));
+    // An app that's only there when the board has it turned on (the Intercom).
+    if (app.watchAvailable) stops.push(app.watchAvailable(services, (shown) => (item.hidden = !shown)));
   }
 
   // The phone is the grocery scanner: one tap from the home screen to the camera.

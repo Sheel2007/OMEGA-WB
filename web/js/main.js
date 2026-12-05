@@ -4,6 +4,7 @@ import { createAppLibrary } from './app-library.js';
 import { blockDigitsFont, FONT_FAMILY as BLOCK_DIGITS, UNICODE_RANGE as BLOCK_DIGITS_RANGE } from './block-font.js';
 import { blockClockMarkup } from './block-text.js';
 import { backdropCss, wallpaperCss } from './apple-wallpaper.js';
+import { offered } from './app-access.js';
 import { APPS, DEFAULT_WIDGETS, WIDGETS_SINCE } from './apps/index.js';
 import { createGlass } from './glass.js';
 import { createHomeEditor } from './home-editor.js';
@@ -265,10 +266,12 @@ live.onStatus(showStatus);
 // Apps, the app library and widgets
 
 const context = { services, kiosk, info };
+// The apps this screen offers: phone-only ones (the Intercom) never on the board.
+const SCREEN_APPS = APPS.filter((app) => offered(app, { phone: compact.matches, kiosk }));
 const home = document.querySelector('.home');
 const appHost = createAppHost({
   layer: document.querySelector('.app-shell'),
-  apps: APPS,
+  apps: SCREEN_APPS,
   context,
   onChange: (appId) => {
     const wasZen = zenOpen;
@@ -370,7 +373,7 @@ const widgets = createWidgetHost({
 // On a phone the widgets are never built: the app icons take their place, so there
 // are no cards to get in the way of a scroll and nothing to arrange.
 const phoneHome = compact.matches
-  ? createPhoneHome({ apps: APPS, openApp: (id, options) => appHost.openApp(id, options), services })
+  ? createPhoneHome({ apps: SCREEN_APPS, openApp: (id, options) => appHost.openApp(id, options), services })
   : null;
 if (phoneHome) {
   home.insertBefore(phoneHome.node, home.querySelector('.page-dots'));
@@ -380,25 +383,17 @@ if (phoneHome) {
   home.addEventListener('scroll', () => statusbar.classList.toggle('statusbar--scrolled', home.scrollTop > 24), { passive: true });
 }
 
-// The jukebox and the intercom. The board plays, a phone asks; neither exists unless
-// config.json turns it on, and otherwise nothing ever arrives on its stream and these
-// sit idle. Each console is reached by a secret knock (the jukebox on the date, the
-// intercom on the time), never by a button. Loaded on the side so nothing else on
-// the board waits for them.
+// The board's ends of the jukebox and the intercom: it plays, a phone asks. Neither
+// exists unless config.json turns it on, and otherwise nothing ever arrives on its
+// stream and these sit idle. The jukebox's console is reached by a secret knock on
+// the date, never by a button; the intercom is an app on phones (apps/intercom/).
+// Loaded on the side so nothing else on the board waits for them.
 if (kiosk) {
   import('./jukebox.js').then(({ createJukebox }) => createJukebox({ jukebox: services.jukebox }));
   import('./intercom.js').then(({ createIntercom }) => createIntercom({ intercom: services.intercom }));
 } else if (compact.matches) {
   import('./phone-jukebox.js').then(({ createPhoneJukebox }) => {
     const console_ = createPhoneJukebox({ jukebox: services.jukebox, knockOn: document.querySelector('.clock__date') });
-    document.querySelector('.board').append(console_.node);
-  });
-  import('./phone-intercom.js').then(({ createPhoneIntercom }) => {
-    const console_ = createPhoneIntercom({
-      intercom: services.intercom,
-      settings: services.settings,
-      knockOn: document.querySelector('.clock__time'),
-    });
     document.querySelector('.board').append(console_.node);
   });
 }
@@ -408,7 +403,7 @@ const library = phoneHome
   ? null
   : createAppLibrary({
       home,
-      apps: APPS,
+      apps: SCREEN_APPS,
       openApp: (id, options) => appHost.openApp(id, options),
       canOpen: () => !editor.editing && !sidePage?.isOpen,
       // The critters wait while the apps are up.

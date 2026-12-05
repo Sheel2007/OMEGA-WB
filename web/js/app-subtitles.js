@@ -6,6 +6,7 @@ import { statusLabel as lightsStatus } from './apps/lights/format.js';
 import { countLabel as ledgerCount } from './apps/unspeakable/format.js';
 import { leaderLabel } from './apps/roommate-games/format.js';
 import { subtitle as sportsLine } from './apps/sports/format.js';
+import { speakerLine } from './intercom-plan.js';
 
 // Each returns a subscribe(fn) that reports the line, and stops when the handle is called.
 // Services only report changes, so the ones that can say how things are now do that first.
@@ -38,6 +39,13 @@ const SUBTITLES = {
   },
 
   sports: ({ sports }) => (set) => sports.subscribe((state) => set(sportsLine(state, new Date()))),
+
+  intercom: ({ intercom }) => (set) =>
+    intercom.subscribe(({ call }) => {
+      if (call?.state === 'live') set(speakerLine(call));
+      else if (call) set('Someone is calling the board');
+      else set('Talk on the board');
+    }),
 
   games: () => (set) => {
     set('Pick a game');

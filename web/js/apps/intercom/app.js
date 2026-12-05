@@ -1,11 +1,9 @@
-// The intercom console: talk out of the board's speakers from a phone. The only way
-// in is a secret knock on the time (five taps inside three seconds), the way the
-// jukebox is found on the date above it. No button, icon or menu entry leads here.
+// The Intercom app: talk out of the board's speakers from a phone.
 //
-// Phones only. The sound goes from this phone's microphone straight to the board's
-// browser, which plays it; nothing comes back. The call ends when the sheet closes
-// or the phone leaves the page, so a microphone is never left open in the background.
-import { knock } from './knock.js';
+// Phones only (`phoneOnly` in meta.js). The sound goes from this phone's microphone
+// straight to the board's browser, which plays it (intercom.js); nothing comes back.
+// The call ends when the app closes or the phone leaves the page, so a microphone is
+// never left open in the background.
 import {
   CONNECT_MS,
   DROP_MS,
@@ -17,24 +15,25 @@ import {
   endingWords,
   micHelp,
   phoneEnding,
-} from './intercom-plan.js';
-import { MIC_ICON, RTC_CONFIG, iceGathered } from './intercom-rtc.js';
-import { getJson } from './services/http.js';
-import { el, icons } from './ui.js';
+  speakerLine,
+} from '../../intercom-plan.js';
+import { MIC_ICON, RTC_CONFIG, iceGathered } from '../../intercom-rtc.js';
+import { getJson } from '../../services/http.js';
+import { el } from '../../ui.js';
+import { description, name as appName } from './meta.js';
 
-// What the big button says at each step.
+// What the line under the big button says at each step.
 const PHASES = {
-  idle: 'Talk on the board',
+  idle: 'Tap to talk',
   starting: 'Opening the microphone…',
   ringing: 'Calling the board…',
   connecting: 'Connecting…',
   live: 'Live on the board',
 };
 
-export function createPhoneIntercom({ intercom, settings, knockOn }) {
+export function mount(root, { services }) {
+  const { intercom, settings } = services;
   const lifetime = new AbortController();
-  let taps = [];
-  let unsubscribe = null;
   let boardUrl = null;
 
   let phase = 'idle';
@@ -47,40 +46,44 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
   let startedAt = 0;
   const timers = { ring: null, connect: null, drop: null, clock: null };
 
-  const name = el('input', {
-    class: 'jukebox__field',
+  const meta = el('p', { class: 'intercom-app__meta', text: description });
+  const help = el('p', { class: 'intercom-app__help' });
+  const nameField = el('input', {
+    class: 'intercom-app__input',
     type: 'text',
     name: 'intercom-name',
-    placeholder: 'Your name (shown on the board)',
-    'aria-label': 'Your name',
+    placeholder: 'Shown on the board',
     maxlength: String(MAX_NAME),
     autocomplete: 'given-name',
     enterkeyhint: 'done',
+    onkeydown: (event) => event.key === 'Enter' && event.currentTarget.blur(),
   });
   const talk = el('button', {
-    class: 'intercom__talk',
+    class: 'intercom-app__talk',
     type: 'button',
+    'aria-label': 'Talk on the board',
+    html: MIC_ICON,
     onclick: () => (phase === 'idle' ? start() : null),
   });
-  const talkText = el('span', { class: 'intercom__talk-text' });
-  const clock = el('span', { class: 'intercom__clock', 'aria-hidden': 'true' });
-  talk.append(el('span', { class: 'intercom__talk-icon', html: MIC_ICON }), talkText, clock);
+  const phaseLine = el('p', { class: 'intercom-app__phase' });
+  const clock = el('p', { class: 'intercom-app__clock', 'aria-hidden': 'true' });
+  const status = el('p', { class: 'intercom-app__status', role: 'status' });
   const mute = el('button', {
-    class: 'jukebox__button',
+    class: 'intercom-app__button',
     type: 'button',
     'aria-pressed': 'false',
     text: 'Mute',
     onclick: toggleMute,
   });
   const hangUp = el('button', {
-    class: 'jukebox__button jukebox__button--stop',
+    class: 'intercom-app__button intercom-app__button--end',
     type: 'button',
     text: 'Hang up',
     onclick: () => end('hung-up'),
   });
-  const controls = el('div', { class: 'jukebox__row' }, mute, hangUp);
+  const controls = el('div', { class: 'intercom-app__controls' }, mute, hangUp);
   const volume = el('input', {
-    class: 'jukebox__volume-slider',
+    class: 'intercom-app__slider',
     type: 'range',
     min: '0',
     max: '100',
@@ -88,58 +91,31 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
     'aria-label': 'Volume on the board',
     onchange: () => intercom.setVolume(Number(volume.value)).catch((err) => show(err.message, true)),
   });
-  const status = el('p', { class: 'jukebox__status', role: 'status' });
-  const help = el('p', { class: 'intercom__help' });
-  const sheet = el(
+
+  const view = el(
     'div',
-    { class: 'jukebox__sheet' },
-    el(
-      'div',
-      { class: 'jukebox__head' },
-      el('h2', { class: 'jukebox__title', text: 'Intercom' }),
-      el('button', { class: 'jukebox__close', type: 'button', 'aria-label': 'Close', html: icons.close, onclick: close }),
-    ),
+    { class: 'intercom-app' },
+    el('header', { class: 'intercom-app__header' }, el('h1', { class: 'intercom-app__title', text: appName }), meta),
     help,
-    name,
-    talk,
+    el('label', { class: 'intercom-app__field' }, el('span', { class: 'intercom-app__label', text: 'Your name' }), nameField),
+    el('div', { class: 'intercom-app__stage' }, talk, phaseLine, clock, status),
     controls,
-    el('div', { class: 'jukebox__volume' }, el('span', { class: 'jukebox__label', text: 'Volume' }), volume),
-    status,
+    el('label', { class: 'intercom-app__volume' }, el('span', { class: 'intercom-app__label', text: 'Volume on the board' }), volume),
     el('p', {
-      class: 'intercom__note',
-      text: 'Call from somewhere else: in the same room as the board, the phone hears the board and it howls.',
+      class: 'intercom-app__note',
+      text: 'Call from another room: in the same room as the board, the phone hears the board and it howls.',
     }),
   );
-  const node = el(
-    'div',
-    { class: 'jukebox intercom', role: 'dialog', 'aria-label': 'Intercom', onclick: (event) => event.target === node && close() },
-    sheet,
-  );
-  node.hidden = true;
+  root.append(view);
 
   function show(text, bad = false) {
     status.textContent = text;
-    status.classList.toggle('jukebox__status--bad', bad);
+    status.classList.toggle('intercom-app__status--bad', bad);
   }
 
-  function clear(name_) {
-    clearTimeout(timers[name_]);
-    timers[name_] = null;
-  }
-
-  function setPhase(next) {
-    phase = next;
-    talkText.textContent = PHASES[next];
-    talk.disabled = next !== 'idle' || Boolean(blocked());
-    talk.classList.toggle('intercom__talk--live', next === 'live');
-    clock.hidden = next !== 'live';
-    if (next !== 'live') clock.textContent = '';
-    controls.hidden = next === 'idle';
-    name.disabled = next !== 'idle';
-    if (next !== 'live') {
-      mute.textContent = 'Mute';
-      mute.setAttribute('aria-pressed', 'false');
-    }
+  function clear(name) {
+    clearTimeout(timers[name]);
+    timers[name] = null;
   }
 
   // Why the microphone can't be used here, if it can't.
@@ -151,13 +127,29 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
     });
   }
 
+  function setPhase(next) {
+    phase = next;
+    phaseLine.textContent = PHASES[next];
+    view.dataset.phase = next;
+    talk.disabled = next !== 'idle' || Boolean(blocked());
+    talk.setAttribute('aria-label', next === 'live' ? 'Live on the board' : 'Talk on the board');
+    clock.hidden = next !== 'live';
+    if (next !== 'live') clock.textContent = '';
+    controls.hidden = next === 'idle';
+    nameField.disabled = next !== 'idle';
+    if (next !== 'live') {
+      mute.textContent = 'Mute';
+      mute.setAttribute('aria-pressed', 'false');
+    }
+  }
+
   function renderHelp() {
     const reason = blocked();
     help.hidden = !reason;
     help.replaceChildren();
     if (reason) {
       help.append(reason.text);
-      if (reason.link) help.append(' ', el('a', { class: 'intercom__link', href: reason.link, text: reason.link }));
+      if (reason.link) help.append(' ', el('a', { class: 'intercom-app__link', href: reason.link, text: reason.link }));
     }
     talk.disabled = phase !== 'idle' || Boolean(reason);
   }
@@ -178,7 +170,7 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
 
   // Lets go of everything this phone holds for the call.
   function release() {
-    for (const name_ of Object.keys(timers)) clear(name_);
+    for (const name of Object.keys(timers)) clear(name);
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
     if (pc) {
@@ -234,7 +226,7 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
 
   async function start() {
     if (phase !== 'idle' || blocked()) return;
-    const who = cleanName(name.value);
+    const who = cleanName(nameField.value);
     if (who !== (settings.getAsker() ?? '')) settings.setAsker(who || null);
     setPhase('starting');
     show('');
@@ -301,8 +293,16 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
     }
   }
 
+  // The line under the title: who's on, if it isn't this phone.
+  function describe(state) {
+    const call = state.call;
+    if (!call || call.id === mine) return description;
+    return call.state === 'live' ? speakerLine(call) : 'Someone is calling the board';
+  }
+
   function onState(state) {
     if (document.activeElement !== volume) volume.value = String(state.volume);
+    meta.textContent = describe(state);
     if (mine == null || state.version < since) return;
     const why = phoneEnding(state, mine, since);
     if (why) {
@@ -312,50 +312,30 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
     if (phase === 'ringing' && state.call.state !== 'ringing') pickUp();
   }
 
-  async function open() {
-    node.hidden = false;
-    // Only listen while it's up.
-    unsubscribe = unsubscribe ?? intercom.subscribe(onState);
-    name.value = settings.getAsker() ?? '';
-    if (phase === 'idle') show('');
-    renderHelp();
-    if (!globalThis.isSecureContext && boardUrl == null) {
-      // Where an https copy of the board is, if it has one, for the line above.
-      boardUrl = (await getJson('/api/info').catch(() => null))?.url ?? '';
-      renderHelp();
-    }
-  }
-
-  function close() {
-    end('hung-up');
-    node.hidden = true;
-    unsubscribe?.();
-    unsubscribe = null;
-  }
-
-  // The way in: five taps on the time, within three seconds.
-  knockOn?.addEventListener(
-    'pointerup',
-    () => {
-      const result = knock(taps, Date.now());
-      taps = result.taps;
-      if (result.opened && intercom.isOn()) open();
-    },
-    { signal: lifetime.signal },
-  );
   addEventListener('pagehide', leave, { signal: lifetime.signal });
   document.addEventListener('visibilitychange', () => document.hidden && leave(), { signal: lifetime.signal });
+  const unsubscribe = intercom.subscribe(onState);
 
+  nameField.value = settings.getAsker() ?? '';
   setPhase('idle');
+  renderHelp();
+  if (!globalThis.isSecureContext) {
+    // Where an https copy of the board is, if it has one, for the line above.
+    getJson('/api/info')
+      .then((info) => {
+        if (lifetime.signal.aborted) return;
+        boardUrl = info?.url ?? '';
+        renderHelp();
+      })
+      .catch(() => null);
+  }
 
   return {
-    node,
-    open,
-    destroy() {
+    unmount() {
+      end('hung-up');
       lifetime.abort();
-      leave();
-      unsubscribe?.();
-      node.remove();
+      unsubscribe();
+      view.remove();
     },
   };
 }

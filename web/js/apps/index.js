@@ -1,11 +1,14 @@
 // Every app on the board. Each module exports id, name, description, widgetSize
 // (the size its widget starts at), widgetSizes (every size it can be resized to),
 // iconBackground and iconGlyph, plus createWidget(context) and, if it opens full
-// screen, mount(root, context). Apps with mount() are in the app library. Sports and
-// Zen have no widget; Zen is immersive (it opens over the world, not a panel).
+// screen, mount(root, context). Apps with mount() are in the app library. Sports,
+// Zen and the Intercom have no widget; Zen is immersive (it opens over the world, not
+// a panel), and the Intercom is `phoneOnly` (app-access.js): phones get it, the board
+// never does.
 import * as calendar from './calendar/index.js';
 import * as games from './games/index.js';
 import * as grocery from './grocery/index.js';
+import * as intercom from './intercom/index.js';
 import * as lights from './lights/index.js';
 import * as unspeakable from './unspeakable/index.js';
 import * as roommateGames from './roommate-games/index.js';
@@ -15,7 +18,7 @@ import * as stocks from './stocks/index.js';
 import * as weather from './weather/index.js';
 import * as zen from './zen/index.js';
 
-export const APPS = [calendar, weather, spotify, stocks, unspeakable, games, lights, roommateGames, grocery, sports, zen];
+export const APPS = [calendar, weather, spotify, stocks, unspeakable, games, lights, roommateGames, grocery, intercom, sports, zen];
 
 // New screens start with all of them, and this order is what page 1 lays out as:
 // the clock top left, the mini Stocks strip in the column right beside it and a

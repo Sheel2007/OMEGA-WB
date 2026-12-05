@@ -691,19 +691,19 @@ Worth knowing before you rely on it:
   address.
 - Nothing is saved: a reboot forgets whatever was playing.
 
-### The intercom (hidden)
+### The intercom
 
 Talk out of the board's speakers from your phone, live, from anywhere on
-Tailscale. Like the jukebox there's no widget, app or menu entry, and it doesn't
-exist until you turn it on:
+Tailscale. It's an app on phones only: the board's own screen never shows it, and
+it doesn't exist until you turn it on:
 
 ```json
 { "intercom": true }
 ```
 
 **It needs the board's https address.** Phones only let a page use the microphone
-over `https://`, so on the plain `http://` address the console says so and the Talk
-button stays off. Tailscale gives the Pi a real certificate:
+over `https://`, so on the plain `http://` address the app says so (with the https link)
+and the Talk button stays off. Tailscale gives the Pi a real certificate:
 
 1. Set up Tailscale first (see "Reaching the board when you're out").
 2. In the Tailscale admin console, under **DNS**, turn on **MagicDNS** and **HTTPS
@@ -722,9 +722,9 @@ button stays off. Tailscale gives the Pi a real certificate:
 
 Then, on a phone with Tailscale on:
 
-1. Open the https address and tap **the time** five times, within three seconds.
-2. Optionally say who you are (the board shows it), tap **Talk on the board** and
-   allow the microphone.
+1. Open the https address and tap **Intercom** on the home screen.
+2. Optionally say who you are (the board shows it), tap the big microphone button
+   and allow the microphone.
 3. **Mute** and **Hang up** are there while you're live; the slider sets how loud
    the board plays you.
 
@@ -740,7 +740,7 @@ Worth knowing:
 - **The room can see it and stop it.** While someone's talking, a banner across the
   top of the board says who, with an **End** button.
 - One call at a time. A call stops after 15 minutes, and the moment the phone
-  locks, switches apps or closes the console, so a microphone is never left open in
+  locks, switches apps or leaves the app, so a microphone is never left open in
   a pocket.
 - The screen comes on for a call (if the board switches it off for want of motion),
   because most monitors are silent while they're off.
@@ -750,9 +750,8 @@ Worth knowing:
   The server tells them apart by the headers it adds, so things only the board's own
   screen may do (connecting Google or Spotify, Exit to desktop) still can't be done
   from a phone through it.
-- **The knock is the only lock**, as with the jukebox: anyone who can reach the
-  board and knows the knock can talk out of it. Only turn it on while only the house
-  can reach the board.
+- **There's no lock:** anyone who can open the board on their phone can talk out
+  of it. Only turn it on while only the house can reach the board.
 - Nothing is saved.
 
 ## Updating

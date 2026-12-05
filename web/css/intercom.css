@@ -1,6 +1,6 @@
-/* The intercom. The banner is the board's: it says across the top who's talking out
-   of the speakers, with a button to end it from the room. The rest is the phone's
-   console, which borrows the jukebox sheet (jukebox.css) and adds the big button. */
+/* The intercom's banner on the board: it says across the top who's talking out of
+   the speakers, with a button to end it from the room. The phone's side is the
+   Intercom app (css/apps/intercom.css). */
 
 /* The board's banner. Static: one fade in, no looping animation on the Pi. */
 .intercom-banner {
@@ -88,82 +88,4 @@
 .intercom-banner__end:focus-visible {
   outline: 0.15rem solid var(--focus);
   outline-offset: 0.15rem;
-}
-
-/* The phone's console. */
-.intercom__talk {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.7rem;
-  min-height: 4.4rem;
-  padding: 0.8rem 1.4rem;
-  border: var(--control-border);
-  border-radius: var(--radius-pill);
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--fs-item);
-  font-weight: 750;
-}
-
-.intercom__talk:active:not(:disabled) {
-  background: var(--accent-pressed);
-}
-
-.intercom__talk:disabled {
-  opacity: 0.55;
-}
-
-/* Live: the button stops being a button and turns into the call's "on air" light. */
-.intercom__talk--live,
-.intercom__talk--live:disabled {
-  opacity: 1;
-  background: var(--card);
-  border: 0.15rem solid var(--danger);
-  color: var(--danger);
-}
-
-.intercom__talk-icon {
-  display: grid;
-}
-
-.intercom__talk-icon svg {
-  width: 1.6rem;
-  height: 1.6rem;
-}
-
-.intercom__clock {
-  font-variant-numeric: tabular-nums;
-  font-weight: 650;
-}
-
-.intercom__clock[hidden] {
-  display: none;
-}
-
-.intercom .jukebox__row[hidden] {
-  display: none;
-}
-
-.intercom__help,
-.intercom__note {
-  margin: 0;
-  font-size: var(--fs-caption);
-  font-weight: 600;
-  color: var(--text-2);
-}
-
-.intercom__help {
-  color: var(--danger);
-}
-
-.intercom__help[hidden] {
-  display: none;
-}
-
-.intercom__link {
-  color: var(--accent);
-  font-weight: 750;
-  word-break: break-all;
 }

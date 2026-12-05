@@ -18,6 +18,7 @@ import { createCalendarService } from './services/calendar.js';
 import { createGamesStore } from './services/games.js';
 import { createGroceryService } from './services/grocery.js';
 import { createLightsService } from './services/lights.js';
+import { createIntercomService } from './services/intercom.js';
 import { createJukeboxService } from './services/jukebox.js';
 import { createLiveConnection } from './services/live.js';
 import { createUnspeakableService } from './services/unspeakable.js';
@@ -76,13 +77,14 @@ try {
 // Services: the only code that talks to the server or to storage.
 
 const live = createLiveConnection({
-  streams: ['unspeakable', 'calendar', 'calendar-sources', 'lights', 'roommate-games', 'grocery', 'spotify', 'sports', 'stocks', 'countdown', 'jukebox'],
+  streams: ['unspeakable', 'calendar', 'calendar-sources', 'lights', 'roommate-games', 'grocery', 'spotify', 'sports', 'stocks', 'countdown', 'jukebox', 'intercom'],
   onServerRestart: () => location.reload(),
 });
 const services = {
   unspeakable: createUnspeakableService({ live }),
   countdown: createCountdownService({ live }),
   jukebox: createJukeboxService({ live }),
+  intercom: createIntercomService({ live }),
   calendar: createCalendarService({ live }),
   lights: createLightsService({ live }),
   roommateGames: createRoommateGamesService({ live }),
@@ -378,15 +380,25 @@ if (phoneHome) {
   home.addEventListener('scroll', () => statusbar.classList.toggle('statusbar--scrolled', home.scrollTop > 24), { passive: true });
 }
 
-// The jukebox. The board plays, a phone asks; neither exists unless the server has
-// a passphrase for it, in which case nothing ever arrives on its stream and both
-// of these sit idle. The console is reached by a secret knock, never by a button.
-// Loaded on the side so nothing else on the board waits for it.
+// The jukebox and the intercom. The board plays, a phone asks; neither exists unless
+// config.json turns it on, and otherwise nothing ever arrives on its stream and these
+// sit idle. Each console is reached by a secret knock (the jukebox on the date, the
+// intercom on the time), never by a button. Loaded on the side so nothing else on
+// the board waits for them.
 if (kiosk) {
   import('./jukebox.js').then(({ createJukebox }) => createJukebox({ jukebox: services.jukebox }));
+  import('./intercom.js').then(({ createIntercom }) => createIntercom({ intercom: services.intercom }));
 } else if (compact.matches) {
   import('./phone-jukebox.js').then(({ createPhoneJukebox }) => {
     const console_ = createPhoneJukebox({ jukebox: services.jukebox, knockOn: document.querySelector('.clock__date') });
+    document.querySelector('.board').append(console_.node);
+  });
+  import('./phone-intercom.js').then(({ createPhoneIntercom }) => {
+    const console_ = createPhoneIntercom({
+      intercom: services.intercom,
+      settings: services.settings,
+      knockOn: document.querySelector('.clock__time'),
+    });
     document.querySelector('.board').append(console_.node);
   });
 }

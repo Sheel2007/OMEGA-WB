@@ -18,9 +18,10 @@ from board.google import GoogleAccount
 from board.grocery import GroceryList
 from board.grocery_images import Photos, ProductImages
 from board.grocery_texts import GroceryTexts
+from board.intercom import Intercom, enabled_from as intercom_enabled_from
 from board.jukebox import Jukebox, enabled_from
 from board.kiosk import Kiosk
-from board.lights import Lights, settings_from as lights_settings_from
+from board.lights import Lights, LightsUnavailable, settings_from as lights_settings_from
 from board.screen import Screen, settings_from as screen_settings_from
 from board.unspeakable import UnspeakableLedger
 from board.countdown import Countdowns
@@ -182,6 +183,16 @@ def main():
     stocks = Stocks(stock_symbols_from(config.get("stocks")), feed=feed)
     # Not asked for in config.json, no jukebox: the addresses aren't there to find.
     jukebox = Jukebox(feed=feed) if enabled_from(config) else None
+
+    # The intercom, the same way. While someone's talking the screen is kept on: a
+    # monitor that's been switched off for want of motion is usually silent too.
+    def keep_screen_on():
+        try:
+            lights.screen_wake()
+        except LightsUnavailable:
+            pass  # No screen switching on this board, so it's on anyway.
+
+    intercom = Intercom(feed=feed, on_live=keep_screen_on) if intercom_enabled_from(config) else None
     server = BoardServer(
         (args.host, port),
         unspeakable=UnspeakableLedger(os.path.join(args.data, "unspeakable.json"), feed=feed),
@@ -205,6 +216,7 @@ def main():
         location=location,
         public_url=phone_address(config.get("hostname"), port),
         jukebox=jukebox,
+        intercom=intercom,
     )
     roommate_games.set_link(lambda: server.phone_url(ROOMMATE_GAMES_LINK) + "/record")
     sources.start()

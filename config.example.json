@@ -65,6 +65,9 @@
   "_jukebox": "Optional, and off unless you turn it on. A hidden way to play the sound of any YouTube video on the board from a phone: tap the date above the clock five times quickly. Without this setting the addresses it uses don't exist at all. There's no password on it, so only turn it on while only the house can reach the board.",
   "jukebox": true,
 
+  "_intercom": "Optional, and off unless you turn it on. A hidden way to talk out of the board's speakers from a phone, live: tap the time five times quickly. Phones only let a page use the microphone over https, so it needs the board's Tailscale https address (see 'The intercom' in the README). It only goes one way: the board never listens. Without this setting the addresses it uses don't exist at all.",
+  "intercom": true,
+
   "_calendars": "Read-only, and needs no account: each calendar's 'Secret address in iCal format'. Use these instead of (or as well as) the Google account above.",
   "calendars": [
     { "name": "Holidays", "url": "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics", "color": "orange" }

@@ -9,6 +9,7 @@ import urllib.parse
 import urllib.request
 
 from board.calendar import CalendarSources, CalendarStore
+from board.intercom import Intercom
 from board.jukebox import Jukebox
 from board import google
 from board.google import GoogleAccount
@@ -29,6 +30,12 @@ from tests.test_lights import BEDROOM, DEVICES, FakeClient
 from tests.test_spotify import FakeSpotify
 from tests.test_sports import NOW, FakeESPN, espn_pages
 from tests.test_stocks import MIDDAY, FakeYahoo, chart
+
+
+# A phone's offer and the board's answer, trimmed to what the server checks.
+OFFER = "\r\n".join(["v=0", "o=- 1 2 IN IP4 127.0.0.1", "s=-", "t=0 0", "m=audio 9 UDP/TLS/RTP/SAVPF 111",
+                      "a=mid:0", "a=sendonly", "a=rtpmap:111 opus/48000/2", ""])
+ANSWER = OFFER.replace("a=sendonly", "a=recvonly")
 
 
 class FakeWeather:
@@ -142,6 +149,7 @@ class ServerTest(unittest.TestCase):
             sports=cls.sports,
             stocks=cls.stocks,
             jukebox=Jukebox(feed=feed),
+            intercom=Intercom(feed=feed),
             web_dir=web,
             location={"latitude": 1.5, "longitude": 2},
         )
@@ -156,11 +164,13 @@ class ServerTest(unittest.TestCase):
         cls.server.server_close()
         cls.tmp.cleanup()
 
-    def request(self, path, body=None, method=None, content_type="application/json"):
+    def request(self, path, body=None, method=None, content_type="application/json", headers=None):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base + path, data=data, method=method or ("POST" if data else "GET"))
         if data is not None:
             req.add_header("Content-Type", content_type)
+        for name, value in (headers or {}).items():
+            req.add_header(name, value)
         try:
             with urllib.request.urlopen(req, timeout=5) as res:
                 return res.status, res.headers, res.read()
@@ -261,7 +271,7 @@ class ServerTest(unittest.TestCase):
         sock = self._open_stream("/api/events")
         try:
             stream = sock.makefile("rb")
-            first = dict(self._read_events(stream, 12)[1:])["countdown"]
+            first = dict(self._read_events(stream, 13)[1:])["countdown"]
             self.post("/api/countdown/add", {"title": "Stream check", "date": "2027-01-04", "id": "5eed0001"})
             name, state = self._read_events(stream, 1)[0]
             self.assertEqual(name, "countdown")
@@ -335,12 +345,12 @@ class ServerTest(unittest.TestCase):
         sock = self._open_stream("/api/events")
         try:
             stream = sock.makefile("rb")
-            events = self._read_events(stream, 12)
+            events = self._read_events(stream, 13)
             self.assertEqual(events[0][0], "hello")
             self.assertEqual(events[0][1]["boot"], self.server.boot_id)
             self.assertEqual({name for name, _ in events[1:]},
                              {"unspeakable", "calendar", "calendar-sources", "lights", "roommate-games", "grocery", "spotify",
-                              "sports", "stocks", "countdown", "jukebox"})
+                              "sports", "stocks", "countdown", "jukebox", "intercom"})
             versions = {name: state["version"] for name, state in events[1:]}
 
             self.post("/api/unspeakable/add", {"text": "live incident"})
@@ -600,7 +610,7 @@ class ServerTest(unittest.TestCase):
         sock = self._open_stream("/api/events")
         try:
             stream = sock.makefile("rb")
-            first = dict(self._read_events(stream, 12)[1:])["stocks"]
+            first = dict(self._read_events(stream, 13)[1:])["stocks"]
             self.yahoo.charts["AAA"] = chart("AAA", first["constituents"][0]["price"] + 1, 100.0)
             self.stocks.poll()
             name, state = self._read_events(stream, 1)[0]
@@ -759,6 +769,57 @@ class ServerTest(unittest.TestCase):
                 self.assertEqual(body["error"]["message"], "Not found.", path)
         finally:
             self.server.jukebox = was
+
+    def test_a_phone_calls_the_board_and_the_board_answers(self):
+        status, placed = self.post("/api/intercom/call", {"offer": OFFER, "name": "Sheel"})
+        self.assertEqual(status, 200)
+        try:
+            # Someone else can't get on while it's busy.
+            status, body = self.post("/api/intercom/call", {"offer": OFFER})
+            self.assertEqual(status, 409)
+            self.assertIn("already", body["error"]["message"])
+
+            # The tests reach the server over loopback, which is what the board is.
+            status, ringing = self.post("/api/intercom/offer", {})
+            self.assertEqual((status, ringing["call"]), (200, placed["call"]))
+            status, _ = self.post("/api/intercom/answer", {"call": placed["call"], "answer": ANSWER})
+            self.assertEqual(status, 200)
+            status, picked = self.post("/api/intercom/pickup", {"key": placed["key"]})
+            self.assertEqual(picked["answer"], ANSWER)
+            status, live = self.post("/api/intercom/report", {"call": placed["call"], "state": "live"})
+            self.assertEqual(live["state"]["call"]["state"], "live")
+        finally:
+            self.post("/api/intercom/hangup", {"key": placed["key"]})
+        self.assertIsNone(self.server.intercom.snapshot()["call"])
+
+    def test_a_phone_through_the_https_proxy_is_never_the_board(self):
+        # `tailscale serve` hands every phone on from 127.0.0.1, with these headers on.
+        status, placed = self.post("/api/intercom/call", {"offer": OFFER})
+        try:
+            for header in ["X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "Tailscale-User-Login"]:
+                with self.subTest(header=header):
+                    status, _, raw = self.request("/api/intercom/offer", {}, method="POST", headers={header: "100.64.0.7"})
+                    self.assertEqual(status, 404)
+                    self.assertEqual(json.loads(raw)["error"]["message"], "Not found.")
+                    status, _, _ = self.request("/api/jukebox/report", {"player": "playing"}, method="POST",
+                                                headers={header: "100.64.0.7"})
+                    self.assertEqual(status, 404)
+                    status, _, _ = self.request("/api/kiosk/exit", {}, method="POST", headers={header: "100.64.0.7"})
+                    self.assertEqual(status, 403)
+        finally:
+            self.post("/api/intercom/hangup", {"key": placed["key"]})
+
+    def test_without_the_config_the_intercom_isn_t_there(self):
+        was = self.server.intercom
+        self.server.intercom = None
+        try:
+            for path in ["/api/intercom/call", "/api/intercom/pickup", "/api/intercom/hangup", "/api/intercom/volume",
+                         "/api/intercom/offer", "/api/intercom/answer", "/api/intercom/report"]:
+                status, body = self.post(path, {"offer": OFFER})
+                self.assertEqual(status, 404, path)
+                self.assertEqual(body["error"]["message"], "Not found.", path)
+        finally:
+            self.server.intercom = was
 
     def test_kiosk_exit_only_accepts_json(self):
         status, _, _ = self.request("/api/kiosk/exit", {}, method="POST", content_type="text/plain")

@@ -17,6 +17,7 @@ from .countdown import Countdowns
 from .google import GoogleError
 from .grocery import STORES
 from .grocery_images import MAX_PHOTO_BYTES
+from .intercom import Busy
 from .kiosk import is_local_address
 from .lights import LightsUnavailable
 from .products import ProductsUnavailable, fold, query_text
@@ -43,6 +44,12 @@ APP_ID = re.compile(r"^[a-z][a-z0-9-]{0,23}$")
 # Places other than the board a QR code may point at. Only these: a phone shouldn't
 # be able to ask the board to print a QR code for any address it likes.
 QR_TARGETS = {"google-calendar": "https://calendar.google.com/calendar/u/0/r/eventedit"}
+# Headers a reverse proxy adds. `tailscale serve` (the board's https address) passes
+# every phone on to the server from 127.0.0.1, so a request carrying any of these is
+# a phone, whatever address it seems to come from. The kiosk's own browser never
+# sends them, and a phone can't take off a header the proxy puts on.
+PROXY_HEADERS = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "X-Real-IP",
+                 "Tailscale-User-Login")
 # Where Google sends the browser back to after someone signs in, and the word that
 # means "keep this event on the board rather than on a Google calendar".
 GOOGLE_REDIRECT_PATH = "/api/calendar/google/done"
@@ -112,7 +119,7 @@ class BoardServer(ThreadingHTTPServer):
     def __init__(self, address, *, unspeakable, calendar, calendar_sources, google, feed, weather, kiosk,
                  lights, roommate_games, grocery, products, store_products, product_images, photos, spotify=None,
                  sports=None, stocks=None, countdown=None, web_dir=WEB_DIR, location=None, public_url=None,
-                 jukebox=None):
+                 jukebox=None, intercom=None):
         self.grocery = grocery
         self.products = products
         self.store_products = store_products
@@ -129,6 +136,8 @@ class BoardServer(ThreadingHTTPServer):
         self.countdown = countdown or Countdowns(feed=feed)
         # None unless config.json asks for the jukebox, which is what switches it on.
         self.jukebox = jukebox
+        # The same for the intercom.
+        self.intercom = intercom
         self.roommate_games = roommate_games
         self.unspeakable = unspeakable
         self.calendar = calendar
@@ -154,7 +163,8 @@ class BoardServer(ThreadingHTTPServer):
                 "roommate-games": self.roommate_games, "grocery": self.grocery, "spotify": self.spotify,
                 "sports": self.sports, "stocks": self.stocks, "countdown": self.countdown,
                 # Only on the stream when config.json asks for it.
-                **({"jukebox": self.jukebox} if self.jukebox is not None else {})}
+                **({"jukebox": self.jukebox} if self.jukebox is not None else {}),
+                **({"intercom": self.intercom} if self.intercom is not None else {})}
 
     def server_bind(self):
         # Skip HTTPServer's reverse-DNS lookup, which can stall startup on a Pi.
@@ -312,6 +322,15 @@ class BoardHandler(SimpleHTTPRequestHandler):
         "/api/jukebox/stop": "jukebox_stop",
         "/api/jukebox/volume": "jukebox_volume",
         "/api/jukebox/report": "jukebox_report",
+        # The intercom, the same way. A phone calls, picks up the board's answer and
+        # hangs up; only the board's own screen fetches the offer, answers and reports.
+        "/api/intercom/call": "intercom_call",
+        "/api/intercom/pickup": "intercom_pickup",
+        "/api/intercom/hangup": "intercom_hangup",
+        "/api/intercom/volume": "intercom_volume",
+        "/api/intercom/offer": "intercom_offer",
+        "/api/intercom/answer": "intercom_answer",
+        "/api/intercom/report": "intercom_report",
     }
 
     def __init__(self, request, client_address, server):
@@ -346,6 +365,8 @@ class BoardHandler(SimpleHTTPRequestHandler):
             return self._send_error(HTTPStatus.BAD_REQUEST, str(err))
         except NotFound as err:
             return self._send_error(HTTPStatus.NOT_FOUND, str(err))
+        except Busy as err:
+            return self._send_error(HTTPStatus.CONFLICT, str(err))
         except (GoogleError, SpotifyError) as err:
             return self._send_error(HTTPStatus.BAD_GATEWAY, str(err))
         except LightsUnavailable as err:
@@ -813,9 +834,42 @@ class BoardHandler(SimpleHTTPRequestHandler):
     def jukebox_report(self, body):
         """The board saying what its player did. Only the board's own screen may."""
         box = self._jukebox()
-        if not is_local_address(self.client_address[0]):
+        if not self._from_board():
             raise RequestError(HTTPStatus.NOT_FOUND, "Not found.")
         return box.report(body.get("player"), body.get("detail"))
+
+    # The intercom
+
+    def _intercom(self, *, board=False):
+        """The intercom, or the same 404 an address that doesn't exist would give.
+
+        `board`: an address only the board's own screen may use, which is just as
+        missing for everyone else.
+        """
+        if self.server.intercom is None or (board and not self._from_board()):
+            raise RequestError(HTTPStatus.NOT_FOUND, "Not found.")
+        return self.server.intercom
+
+    def intercom_call(self, body):
+        return self._intercom().call(body.get("offer"), body.get("name"))
+
+    def intercom_pickup(self, body):
+        return self._intercom().pickup(body.get("key"))
+
+    def intercom_hangup(self, body):
+        return self._intercom().hangup(body.get("key"), body.get("why") or "hung-up")
+
+    def intercom_volume(self, body):
+        return self._intercom().set_volume(body.get("volume"))
+
+    def intercom_offer(self, body):
+        return self._intercom(board=True).offer()
+
+    def intercom_answer(self, body):
+        return self._intercom(board=True).answer(body.get("call"), body.get("answer"))
+
+    def intercom_report(self, body):
+        return self._intercom(board=True).report(body.get("call"), body.get("state"))
 
     def kiosk_exit(self, body):
         self._board_only("Only the board's own screen can exit kiosk mode.")
@@ -828,8 +882,14 @@ class BoardHandler(SimpleHTTPRequestHandler):
 
     # Helpers
 
-    def _board_only(self, message):
+    def _from_board(self):
+        """True for a request from the board's own screen: the Pi itself, not a phone through a proxy on it."""
         if not is_local_address(self.client_address[0]):
+            return False
+        return not any(self.headers.get(name) is not None for name in PROXY_HEADERS)
+
+    def _board_only(self, message):
+        if not self._from_board():
             raise RequestError(HTTPStatus.FORBIDDEN, message)
         # A plain form on some other web page can't send JSON, so this can't be triggered cross-site.
         if self.headers.get_content_type() != "application/json":

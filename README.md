@@ -691,6 +691,70 @@ Worth knowing before you rely on it:
   address.
 - Nothing is saved: a reboot forgets whatever was playing.
 
+### The intercom (hidden)
+
+Talk out of the board's speakers from your phone, live, from anywhere on
+Tailscale. Like the jukebox there's no widget, app or menu entry, and it doesn't
+exist until you turn it on:
+
+```json
+{ "intercom": true }
+```
+
+**It needs the board's https address.** Phones only let a page use the microphone
+over `https://`, so on the plain `http://` address the console says so and the Talk
+button stays off. Tailscale gives the Pi a real certificate:
+
+1. Set up Tailscale first (see "Reaching the board when you're out").
+2. In the Tailscale admin console, under **DNS**, turn on **MagicDNS** and **HTTPS
+   Certificates**.
+3. On the Pi: `sudo tailscale serve --bg 8080`. The board is now also at
+   `https://<the Pi's name>.<your tailnet>.ts.net/` (`tailscale serve status` shows it).
+4. Put that address in `config.json`, so the QR code and phone links use it:
+
+   ```json
+   { "hostname": "https://widget-board.tailnet-name.ts.net" }
+   ```
+
+5. Restart the server, and restart the kiosk (or reboot): `pi/kiosk.sh` starts
+   Chromium with `WebRtcHideLocalIpsWithMdns` turned off, which lets a phone that's
+   away from home reach the board's browser at its Tailscale address.
+
+Then, on a phone with Tailscale on:
+
+1. Open the https address and tap **the time** five times, within three seconds.
+2. Optionally say who you are (the board shows it), tap **Talk on the board** and
+   allow the microphone.
+3. **Mute** and **Hang up** are there while you're live; the slider sets how loud
+   the board plays you.
+
+The sound goes straight from the phone to the board's browser (WebRTC, on the Wi-Fi
+or across Tailscale), never through any outside server. The Pi's server only passes
+on the two messages they need to find each other.
+
+Worth knowing:
+
+- **It only goes one way.** The board never turns on a microphone, and the server
+  refuses a call in which the board would send sound back. It's a loudspeaker for
+  the house, not a way to listen in on the room.
+- **The room can see it and stop it.** While someone's talking, a banner across the
+  top of the board says who, with an **End** button.
+- One call at a time. A call stops after 15 minutes, and the moment the phone
+  locks, switches apps or closes the console, so a microphone is never left open in
+  a pocket.
+- The screen comes on for a call (if the board switches it off for want of motion),
+  because most monitors are silent while they're off.
+- **Don't call from the same room as the board:** the phone hears the board and it
+  howls.
+- `tailscale serve` hands every phone on to the server from the Pi's own address.
+  The server tells them apart by the headers it adds, so things only the board's own
+  screen may do (connecting Google or Spotify, Exit to desktop) still can't be done
+  from a phone through it.
+- **The knock is the only lock**, as with the jukebox: anyone who can reach the
+  board and knows the knock can talk out of it. Only turn it on while only the house
+  can reach the board.
+- Nothing is saved.
+
 ## Updating
 
 ```bash

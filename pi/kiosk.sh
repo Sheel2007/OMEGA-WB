@@ -28,6 +28,9 @@ if [ -f "$PREFS" ]; then
   sed -i 's/"exited_cleanly":false/"exited_cleanly":true/; s/"exit_type":"[^"]*"/"exit_type":"Normal"/' "$PREFS"
 fi
 
+# WebRtcHideLocalIpsWithMdns: the intercom's phone reaches the board's browser
+# directly, at its own address. Chromium otherwise hides that address behind a
+# random .local name, which a phone on Tailscale (away from home) can't look up.
 exec "$BROWSER" \
   --kiosk "$URL" \
   --user-data-dir="$PROFILE" \
@@ -35,7 +38,7 @@ exec "$BROWSER" \
   --disable-infobars \
   --no-first-run \
   --disable-session-crashed-bubble \
-  --disable-features=Translate,TranslateUI \
+  --disable-features=Translate,TranslateUI,WebRtcHideLocalIpsWithMdns \
   --overscroll-history-navigation=0 \
   --autoplay-policy=no-user-gesture-required \
   --disable-pinch \

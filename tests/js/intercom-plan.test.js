@@ -58,7 +58,7 @@ test('a state from before the phone’s call says nothing about it being over', 
 });
 
 test('every ending has words, and an unknown one still says something', () => {
-  for (const why of ['hung-up', 'no-answer', 'ended-here', 'lost', 'failed', 'too-long', 'blocked']) {
+  for (const why of ['hung-up', 'no-answer', 'ended-here', 'lost', 'failed', 'too-long', 'blocked', 'mic-lost']) {
     assert.ok(endingWords(why).length > 5, why);
   }
   assert.equal(endingWords('???'), 'The call ended.');

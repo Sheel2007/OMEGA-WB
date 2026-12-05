@@ -21,7 +21,7 @@ from board.grocery_texts import GroceryTexts
 from board.intercom import Intercom, enabled_from as intercom_enabled_from
 from board.jukebox import Jukebox, enabled_from
 from board.kiosk import Kiosk
-from board.lights import Lights, LightsUnavailable, settings_from as lights_settings_from
+from board.lights import Lights, settings_from as lights_settings_from
 from board.screen import Screen, settings_from as screen_settings_from
 from board.unspeakable import UnspeakableLedger
 from board.countdown import Countdowns
@@ -186,13 +186,9 @@ def main():
 
     # The intercom, the same way. While someone's talking the screen is kept on: a
     # monitor that's been switched off for want of motion is usually silent too.
-    def keep_screen_on():
-        try:
-            lights.screen_wake()
-        except LightsUnavailable:
-            pass  # No screen switching on this board, so it's on anyway.
-
-    intercom = Intercom(feed=feed, on_live=keep_screen_on) if intercom_enabled_from(config) else None
+    # keep_screen_on() leaves a screen that's already on alone, because switching it
+    # on again resets the HDMI link and cuts the sound out.
+    intercom = Intercom(feed=feed, keep_awake=lights.keep_screen_on) if intercom_enabled_from(config) else None
     server = BoardServer(
         (args.host, port),
         unspeakable=UnspeakableLedger(os.path.join(args.data, "unspeakable.json"), feed=feed),

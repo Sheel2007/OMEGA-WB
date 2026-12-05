@@ -1168,6 +1168,21 @@ class Lights(JsonStore):
             raise LightsUnavailable(screen.status()["error"] or "Couldn't switch the screen on.")
         return {"state": self.snapshot()}
 
+    def keep_screen_on(self):
+        """Someone's using the board without touching it (a call on the intercom).
+
+        The wait for motion starts afresh, and a dark screen comes on. A screen that's
+        already on is left alone: switching it on again isn't free. On the Pi's Wayland
+        desktop, `wlopm --on` re-commits the output, which resets the HDMI link: the
+        picture blinks and the monitor's speakers cut out mid-sentence.
+        """
+        if self._screen is None:
+            return
+        with self._changed:
+            self._screen_awake_at = self._wall_clock()
+        if not self._screen.on:
+            self._screen.set(True)
+
     def screen_test(self):
         """Switches the screen off for a few seconds and on again, to show it works on this Pi."""
         screen = self._require_screen()

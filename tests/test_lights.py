@@ -1006,6 +1006,26 @@ class MotionTest(unittest.TestCase):
         lights.check_screen(clock.at(2026, 10, 10, 23, 30))
         self.assertEqual(screen.calls, [False, True, False])
 
+    def test_a_call_keeps_the_screen_on_without_switching_it_on_again(self):
+        # Switching a screen that's on "on" again resets the Pi's HDMI link, which
+        # cuts the monitor's speakers out in the middle of an intercom call.
+        lights, clock, screen = self.hallway()
+        for minute in range(0, 60, 1):
+            clock.at(2026, 10, 10, 21, 20 + minute // 2, 30 * (minute % 2))
+            lights.keep_screen_on()
+            lights.check_screen(clock.now)
+        self.assertEqual(screen.calls, [], "on all along, and never asked again")
+        lights.check_screen(clock.at(2026, 10, 10, 22, 19))
+        self.assertEqual(screen.calls, [])
+        lights.check_screen(clock.at(2026, 10, 10, 22, 20))
+        self.assertEqual(screen.calls, [False], "the wait starts from the end of the call")
+        lights.keep_screen_on()
+        self.assertEqual(screen.calls, [False, True], "a dark screen comes on for a call")
+
+    def test_keeping_the_screen_on_is_nothing_without_screen_switching(self):
+        lights = connected_lights(devices=WITH_MOTION)
+        self.assertIsNone(lights.keep_screen_on())
+
     def test_a_sensor_without_the_rule_does_not_wake_it(self):
         lights, clock, screen = self.hallway()
         lights.check_screen(clock.at(2026, 10, 10, 21, 30))

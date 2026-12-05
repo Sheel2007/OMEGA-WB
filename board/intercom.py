@@ -88,11 +88,12 @@ class Intercom(JsonStore):
 
     label = "intercom"
 
-    def __init__(self, *, feed=None, clock=utc_now, monotonic=time.monotonic, on_live=None):
+    def __init__(self, *, feed=None, clock=utc_now, monotonic=time.monotonic, keep_awake=None):
         self._monotonic = monotonic
-        # Called (outside the lock) when a call goes live and on each heartbeat after:
-        # run.py wakes the screen with it, so the monitor's speakers are on.
-        self._on_live = on_live
+        # Called (outside the lock) when a call rings, goes live and on each heartbeat
+        # after: run.py keeps the screen on with it, so the monitor's speakers are on.
+        # Ringing wakes it early, so the speakers are there before the sound is.
+        self._keep_awake = keep_awake
         super().__init__(None, clock=clock, feed=feed)
 
     # The phone
@@ -118,7 +119,9 @@ class Intercom(JsonStore):
                 "at": self._monotonic(),
             }
             self._commit()
-            return {"call": self._next_id, "key": self._call["key"], "state": self._state()}
+            result = {"call": self._next_id, "key": self._call["key"], "state": self._state()}
+        self._wake()
+        return result
 
     def pickup(self, key):
         """The board's answer for the phone that made the call, once there is one."""
@@ -189,9 +192,13 @@ class Intercom(JsonStore):
                 self._end(state)
                 self._commit()
             result = {"state": self._state()}
-        if woke and self._on_live is not None:
-            self._on_live()
+        if woke:
+            self._wake()
         return result
+
+    def _wake(self):
+        if self._keep_awake is not None:
+            self._keep_awake()
 
     # Inside (call with self._changed held)
 

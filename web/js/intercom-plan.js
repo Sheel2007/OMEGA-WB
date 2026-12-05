@@ -57,6 +57,7 @@ const ENDINGS = {
   failed: 'Couldn’t get the sound through to the board.',
   'too-long': `Calls stop after ${MAX_CALL_MINUTES} minutes. Call again to keep going.`,
   blocked: 'The board’s browser wouldn’t play the sound.',
+  'mic-lost': 'The phone took the microphone away (another app or a call). Tap to talk again.',
 };
 
 export function endingWords(why) {

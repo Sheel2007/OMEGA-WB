@@ -52,7 +52,7 @@ class CallTest(unittest.TestCase):
         self.clock = Clock()
         self.woken = 0
         self.feed = ChangeFeed()
-        self.intercom = Intercom(feed=self.feed, monotonic=self.clock, on_live=self._woke)
+        self.intercom = Intercom(feed=self.feed, monotonic=self.clock, keep_awake=self._woke)
 
     def _woke(self):
         self.woken += 1
@@ -60,6 +60,8 @@ class CallTest(unittest.TestCase):
     def test_a_call_rings_is_answered_and_goes_live(self):
         placed = self.intercom.call(OFFER, "Sheel")
         self.assertEqual(placed["state"]["call"]["state"], "ringing")
+        # Ringing wakes the screen, so the monitor's speakers are on before the sound is.
+        self.assertEqual(self.woken, 1)
         self.assertEqual(placed["state"]["call"]["name"], "Sheel")
 
         offer = self.intercom.offer()
@@ -73,7 +75,7 @@ class CallTest(unittest.TestCase):
 
         live = self.intercom.report(placed["call"], "live")
         self.assertEqual(live["state"]["call"]["state"], "live")
-        self.assertEqual(self.woken, 1)
+        self.assertEqual(self.woken, 2)
 
         ended = self.intercom.hangup(placed["key"])
         self.assertIsNone(ended["state"]["call"])
@@ -119,7 +121,7 @@ class CallTest(unittest.TestCase):
             self.intercom.call(OFFER)
         # The heartbeat keeps it going, and keeps the screen on.
         self.intercom.report(placed["call"], "live")
-        self.assertEqual(self.woken, 2)
+        self.assertEqual(self.woken, 3)
         self.clock.now += LIVE_STALE_SECONDS - 1
         with self.assertRaises(Busy):
             self.intercom.call(OFFER)

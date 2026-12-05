@@ -44,6 +44,9 @@ export function mount(root, { services }) {
   // The version the server answered this phone's call with; older states predate it.
   let since = -Infinity;
   let startedAt = 0;
+  // Keeps the phone from locking mid-call, which would hang up (see leave()).
+  let wakeLock = null;
+  let wakeAsks = 0;
   const timers = { ring: null, connect: null, drop: null, clock: null };
 
   const meta = el('p', { class: 'intercom-app__meta', text: description });
@@ -103,7 +106,7 @@ export function mount(root, { services }) {
     el('label', { class: 'intercom-app__volume' }, el('span', { class: 'intercom-app__label', text: 'Volume on the board' }), volume),
     el('p', {
       class: 'intercom-app__note',
-      text: 'Call from another room: in the same room as the board, the phone hears the board and it howls.',
+      text: 'Keep this screen open while you talk: locking the phone or switching apps hangs up. Call from another room: in the same room as the board, the phone hears the board and it howls.',
     }),
   );
   root.append(view);
@@ -168,9 +171,35 @@ export function mount(root, { services }) {
     show(track.enabled ? 'The board can hear you.' : 'Muted. The board hears nothing.');
   }
 
+  // Asks the phone not to lock its screen while the call is on: a locked phone hides
+  // the page, and a hidden page hangs up. Phones that can't (older iPhones) still talk;
+  // they just need a tap now and then.
+  async function holdScreen() {
+    const ask = ++wakeAsks;
+    try {
+      const lock = await navigator.wakeLock?.request('screen');
+      if (!lock) return;
+      if (ask !== wakeAsks || phase === 'idle') {
+        lock.release().catch(() => null);
+        return;
+      }
+      wakeLock = lock;
+    } catch {
+      // Refused (battery saver, or the page isn't showing): the call goes on without it.
+    }
+  }
+
+  function letScreenSleep() {
+    wakeAsks += 1;
+    wakeLock?.release().catch(() => null);
+    wakeLock = null;
+  }
+
   // Lets go of everything this phone holds for the call.
   function release() {
     for (const name of Object.keys(timers)) clear(name);
+    letScreenSleep();
+    stream?.getTracks().forEach((track) => (track.onended = null));
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
     if (pc) {
@@ -247,6 +276,11 @@ export function mount(root, { services }) {
       return;
     }
     if (phase !== 'starting') return release();
+    holdScreen();
+    // Another app or a phone call can take the microphone away; then the board would
+    // only hear silence, so the call ends and says why.
+    const track = stream.getAudioTracks()[0];
+    if (track) track.onended = () => end('mic-lost');
     try {
       const here = new RTCPeerConnection(RTC_CONFIG);
       pc = here;

@@ -741,7 +741,7 @@ Worth knowing:
   top of the board says who, with an **End** button.
 - One call at a time. A call stops after 15 minutes, and the moment the phone
   locks, switches apps or leaves the app, so a microphone is never left open in
-  a pocket.
+  a pocket. While you're talking the app keeps your phone from locking by itself.
 - The screen comes on for a call (if the board switches it off for want of motion),
   because most monitors are silent while they're off.
 - **Don't call from the same room as the board:** the phone hears the board and it

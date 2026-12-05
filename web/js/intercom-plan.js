@@ -35,9 +35,13 @@ export function boardStep(state, mine) {
   return call.state === 'ringing' ? 'answer' : 'orphan';
 }
 
-// Whether `state` says the phone's own call (`mine`) is over, and why.
-export function phoneEnding(state, mine) {
+// Whether `state` says the phone's own call (`mine`) is over, and why. `since` is
+// the version the server answered the call with: the phone's copy of the stream can
+// lag behind that (through `tailscale serve` it usually does), and a state from
+// before the call doesn't have it in yet, which says nothing about it being over.
+export function phoneEnding(state, mine, since = -Infinity) {
   if (mine == null) return null;
+  if ((state?.version ?? Infinity) < since) return null;
   if (state?.call?.id === mine) return null;
   const ended = state?.ended;
   // The stream only keeps the last ending; a call that vanished with another's

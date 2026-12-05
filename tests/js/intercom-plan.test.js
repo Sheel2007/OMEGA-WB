@@ -46,6 +46,17 @@ test('the phone hears why its own call ended', () => {
   assert.equal(phoneEnding(live(3), 2), 'lost');
 });
 
+test('a state from before the phone’s call says nothing about it being over', () => {
+  // Through tailscale serve the server's answer to the call beats the stream's
+  // update: the phone's copy still has no call in it. That isn't the call dropping.
+  const before = { version: 4, call: null, ended: { id: 1, why: 'hung-up' } };
+  assert.equal(phoneEnding(before, 2, 5), null);
+  // Once the stream catches up, a call that's gone is gone.
+  assert.equal(phoneEnding({ ...before, version: 7 }, 2, 5), 'lost');
+  assert.equal(phoneEnding({ version: 7, call: null, ended: { id: 2, why: 'ended-here' } }, 2, 5), 'ended-here');
+  assert.equal(phoneEnding({ version: 5, call: { id: 2, state: 'ringing' } }, 2, 5), null);
+});
+
 test('every ending has words, and an unknown one still says something', () => {
   for (const why of ['hung-up', 'no-answer', 'ended-here', 'lost', 'failed', 'too-long', 'blocked']) {
     assert.ok(endingWords(why).length > 5, why);

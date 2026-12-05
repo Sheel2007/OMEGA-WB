@@ -42,6 +42,8 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
   let pc = null;
   let key = null;
   let mine = null;
+  // The version the server answered this phone's call with; older states predate it.
+  let since = -Infinity;
   let startedAt = 0;
   const timers = { ring: null, connect: null, drop: null, clock: null };
 
@@ -186,6 +188,7 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
     }
     key = null;
     mine = null;
+    since = -Infinity;
   }
 
   // Ends the call here, and tells the board unless it's the one that ended it.
@@ -268,10 +271,13 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
       }
       key = placed.key;
       mine = placed.call;
+      since = placed.state.version;
       setPhase('ringing');
       timers.ring = setTimeout(() => end('no-answer'), RING_MS);
-      // The board may already have answered by the time this phone knows its call.
-      onState(intercom.getState());
+      // The board may already have answered by the time this phone knows its call;
+      // whichever is newer, the stream's copy or the server's answer just now.
+      const cached = intercom.getState();
+      onState(cached.version >= since ? cached : placed.state);
     } catch (err) {
       release();
       setPhase('idle');
@@ -282,12 +288,14 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
   async function pickUp() {
     setPhase('connecting');
     clear('ring');
+    // Covers fetching the answer as well as the connection, so nothing waits forever.
+    timers.connect = setTimeout(() => end('failed'), CONNECT_MS);
     const here = pc;
     try {
       const { answer } = await intercom.pickup(key);
-      if (pc !== here || !answer) return;
+      if (pc !== here) return;
+      if (!answer) throw new Error('No answer yet.');
       await here.setRemoteDescription({ type: 'answer', sdp: answer });
-      if (pc === here && phase === 'connecting') timers.connect = setTimeout(() => end('failed'), CONNECT_MS);
     } catch {
       if (pc === here) end('failed');
     }
@@ -295,8 +303,8 @@ export function createPhoneIntercom({ intercom, settings, knockOn }) {
 
   function onState(state) {
     if (document.activeElement !== volume) volume.value = String(state.volume);
-    if (mine == null) return;
-    const why = phoneEnding(state, mine);
+    if (mine == null || state.version < since) return;
+    const why = phoneEnding(state, mine, since);
     if (why) {
       end(why, { tell: false });
       return;
